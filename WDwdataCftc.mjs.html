@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    
+    <meta charset="utf-8">
+    <title>WDwdataCftc.mjs - Documentation</title>
+    
+    
+    <script src="scripts/prettify/prettify.js"></script>
+    <script src="scripts/prettify/lang-css.js"></script>
+    <!--[if lt IE 9]>
+      <script src="//html5shiv.googlecode.com/svn/trunk/html5.js"></script>
+    <![endif]-->
+    <link type="text/css" rel="stylesheet" href="styles/prettify.css">
+    <link type="text/css" rel="stylesheet" href="styles/jsdoc.css">
+    <script src="scripts/nav.js" defer></script>
+    
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+</head>
+<body>
+
+<input type="checkbox" id="nav-trigger" class="nav-trigger" />
+<label for="nav-trigger" class="navicon-button x">
+  <div class="navicon"></div>
+</label>
+
+<label for="nav-trigger" class="overlay"></label>
+
+<nav >
+    
+    
+    <h2><a href="index.html">Home</a></h2><h3>Global</h3><ul><li><a href="global.html#WDwdataCftc">WDwdataCftc</a></li><li><a href="global.html#buildUrl">buildUrl</a></li><li><a href="global.html#checkCode">checkCode</a></li><li><a href="global.html#checkDates">checkDates</a></li><li><a href="global.html#checkFdData">checkFdData</a></li><li><a href="global.html#classifyMarkets">classifyMarkets</a></li><li><a href="global.html#classifyRows">classifyRows</a></li><li><a href="global.html#classifyStatus">classifyStatus</a></li><li><a href="global.html#classifyYears">classifyYears</a></li><li><a href="global.html#downloadCot">downloadCot</a></li><li><a href="global.html#etDayOf">etDayOf</a></li><li><a href="global.html#etMidnightOf">etMidnightOf</a></li><li><a href="global.html#etOffsetAt">etOffsetAt</a></li><li><a href="global.html#folderOfCode">folderOfCode</a></li><li><a href="global.html#getRelease">getRelease</a></li><li><a href="global.html#holidaysOfYear">holidaysOfYear</a></li><li><a href="global.html#lastReportDateOf">lastReportDateOf</a></li><li><a href="global.html#listMarkets">listMarkets</a></li><li><a href="global.html#makeCotAdapter">makeCotAdapter</a></li><li><a href="global.html#marketsQuery">marketsQuery</a></li><li><a href="global.html#parseBody">parseBody</a></li><li><a href="global.html#parseMarket">parseMarket</a></li><li><a href="global.html#pickRaw">pickRaw</a></li><li><a href="global.html#rawToRow">rawToRow</a></li><li><a href="global.html#readCot">readCot</a></li><li><a href="global.html#readDataset">readDataset</a></li><li><a href="global.html#readLike">readLike</a></li><li><a href="global.html#readLimit">readLimit</a></li><li><a href="global.html#readNetSettings">readNetSettings</a></li><li><a href="global.html#readReadSettings">readReadSettings</a></li><li><a href="global.html#readSaveSettings">readSaveSettings</a></li><li><a href="global.html#releaseDateOf">releaseDateOf</a></li><li><a href="global.html#rowsQuery">rowsQuery</a></li><li><a href="global.html#saveCot">saveCot</a></li><li><a href="global.html#serRaws">serRaws</a></li><li><a href="global.html#syncCot">syncCot</a></li><li><a href="global.html#yearReleaseEndMs">yearReleaseEndMs</a></li><li><a href="global.html#yearsQuery">yearsQuery</a></li></ul>
+    
+</nav>
+
+<div id="main">
+    
+    <h1 class="page-title">WDwdataCftc.mjs</h1>
+    
+
+    
+
+
+
+    
+    <section>
+        <article>
+            <pre class="prettyprint source linenums"><code>import { downloadCot, saveCot, syncCot, readCot, listMarkets } from './cot.mjs'
+import { getRelease } from './release.mjs'
+
+
+/**
+ * 建立美國商品期貨交易委員會(CFTC)「交易人持倉報告」(Commitments of Traders，COT)之下載、存檔、同步與讀取之函數：金融期貨之機構分類持倉(TFF：總未平倉，及交易商、資產管理機構、槓桿基金、其他申報者、未申報者之多單、空單、價差單，另含增減、占比、交易人數與集中度)，例如芝商所(CME)比特幣與以太幣期貨。
+ * downloadCot(market, dateStart, dateEnd, opt)下載期間之各列；saveCot(name, code, opt)下載並以每年一個單位存檔(可續抓、補抓)；syncCot(name, code, opt)建立定時同步任務{ run, stop }；readCot(fdData, name, code, opt)讀取已存之各列；listMarkets(opt)列出市場(代號、名稱、期間、列數)；getRelease(date)估算某報告日之公布日與公布時刻。
+ * 來源為CFTC公開報告之Socrata API('https://publicreporting.cftc.gov/')，不需金鑰；請求、重試、節制、單位存檔與補抓由w-dwdata-source負責。各列之date為報告日(部位之日，通常為週二)，**資料於其後之週五美東時間15:30才公布**，回測須以公布日(releaseDate、releaseAt，或createdAt)對位，見README。
+ *
+ * @function WDwdataCftc
+ * @returns {Object} 回傳物件 { downloadCot, saveCot, syncCot, readCot, listMarkets, getRelease }
+ * @example
+ *
+ * import WDwdataCftc from 'w-dwdata-cftc'
+ *
+ * let wdd = WDwdataCftc()
+ *
+ * //找市場(代號)
+ * let ms = await wdd.listMarkets({ like: 'BITCOIN' })
+ * // => [..., { code: '133741', market: 'BITCOIN - CHICAGO MERCANTILE EXCHANGE', dateFrom: '2018-04-10', dateTo: '2026-11-24', n: 451 }, ...](依代號排序)
+ *
+ * //下載芝商所比特幣期貨2026年7月之持倉報告
+ * let rows = await wdd.downloadCot('133741', '2026-07-01', '2026-07-31')
+ * console.log(rows[0].date, rows[0].openInterest, rows[0].levMoneyLong, rows[0].levMoneyShort, rows[0].releaseDate)
+ *
+ * //存檔(續抓、補抓): ./data/cme_btc/cftc/tff/133741/&lt;年>.body.gz
+ * let r = await wdd.saveCot('cme_btc', '133741', { fdData: './data', dayStart: '2018-01-01' })
+ * console.log(r.status, r.failed)
+ * let saved = await wdd.readCot('./data', 'cme_btc', '133741')
+ *
+ */
+let WDwdataCftc = () => {
+    let r = {
+        downloadCot,
+        saveCot,
+        syncCot,
+        readCot,
+        listMarkets,
+        getRelease,
+    }
+    return r
+}
+
+
+export default WDwdataCftc
+</code></pre>
+        </article>
+    </section>
+
+
+
+
+    
+    
+</div>
+
+<br class="clear">
+
+<footer>
+    Documentation generated by <a href="https://github.com/jsdoc3/jsdoc">JSDoc 4.0.5</a> on Thu Dec 03 2026 01:51:37 GMT+0800 (台北標準時間) using the <a href="https://github.com/clenemt/docdash">docdash</a> theme.
+</footer>
+
+<script>prettyPrint();</script>
+<script src="scripts/polyfill.js"></script>
+<script src="scripts/linenumber.js"></script>
+
+
+
+</body>
+</html>
