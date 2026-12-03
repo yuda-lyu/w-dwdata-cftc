@@ -224,7 +224,10 @@ describe('api-download', function() {
             st.log.length = 0
             resetGates() //前一形狀之用盡已停抓同鍵(冷卻)
             st.rows = (rq, rows) => rows.map((x, j) => (j === 1 ? f(x) : x))
-            assert.strictEqual(await downloadCot('133741', '2026-11-01', '2026-11-30', opt({ retryTimes: 3 })), undefined, `row ${i}`)
+            let out = await captureLog(async () => {
+                assert.strictEqual(await downloadCot('133741', '2026-11-01', '2026-11-30', opt({ retryTimes: 3 })), undefined, `row ${i}`)
+            })
+            assert.ok(out.some((s) => s.includes('can not download cot tff code[133741] kind[invalid]')), out.join('|')) //分類與存檔一致(w-dwdata-source 1.0.2)
             assert.strictEqual(st.log.filter((x) => x.kind === 'rows').length, 1, `row ${i}`)
         }
         //多出一列報告日超出請求者(該年之列數仍足): 仍不合格(來源未依查詢之起訖)
@@ -239,7 +242,10 @@ describe('api-download', function() {
         //依市場名稱者, 回應之列之名稱不符: 不合格
         st.log.length = 0
         st.rows = (rq, rows) => rows.map((x, j) => (j === 0 ? { ...x, market_and_exchange_names: 'OTHER - X' } : x))
-        assert.strictEqual(await downloadCot(UNIVERSE['146021'], '2026-11-01', '2026-11-30', opt()), undefined)
+        let outName = await captureLog(async () => {
+            assert.strictEqual(await downloadCot(UNIVERSE['146021'], '2026-11-01', '2026-11-30', opt()), undefined)
+        })
+        assert.ok(outName.some((s) => s.includes('can not download cot tff market kind[invalid]')), outName.join('|')) //取得端逐列檢核即攔下
         assert.strictEqual(st.log.filter((x) => x.kind === 'rows').length, 1)
     })
 

@@ -5,6 +5,7 @@ import getOptReader from 'wsemi/src/getOptReader.mjs'
 import { createFakeServer } from 'w-dwdata-source/test/tools/fakeServer.mjs'
 import { install, uninstall } from 'w-dwdata-source/test/tools/netGuard.mjs'
 import { resetGates } from 'w-dwdata-source/test/tools/resetGates.mjs'
+import { readSaveSettings } from '../src/opts.mjs'
 import { socrata } from './tools/socrata.mjs'
 import WDwdataCftc from '../src/WDwdataCftc.mjs'
 
@@ -200,6 +201,19 @@ describe('api-entrances', function() {
     it('E8 getRelease: 回傳 { releaseDate, releaseAt }; 無效之日期同步拋錯, 訊息不帶輸入值', function() {
         assert.deepStrictEqual(w.getRelease('2026-11-24'), { releaseDate: '2026-11-30', releaseAt: '2026-11-30T20:30:00.000Z' })
         assert.throws(() => w.getRelease(SECRET), (err) => /^invalid date: /.test(err.message) && !err.message.includes(SECRET))
+    })
+
+    it('E9 timeGrace(存檔與同步): 未給為本套件之預設60日; 非負整數照用(不受計時器上限約24.8日所限); 負值或超出安全整數者改用預設', function() {
+        let DAY = 86400000
+        for (let sync of [false, true]) {
+            let g = (o) => readSaveSettings(sync ? 'syncCot' : 'saveCot', 't', '133741', o, sync).run.timeGrace
+            assert.strictEqual(g({}), 60 * DAY)
+            assert.strictEqual(g({ timeGrace: 400 * DAY }), 400 * DAY)
+            assert.strictEqual(g({ timeGrace: Number.MAX_SAFE_INTEGER }), Number.MAX_SAFE_INTEGER)
+            assert.strictEqual(g({ timeGrace: 0 }), 0)
+            assert.strictEqual(g({ timeGrace: -1 }), 60 * DAY)
+            assert.strictEqual(g({ timeGrace: Number.MAX_SAFE_INTEGER * 2 }), 60 * DAY)
+        }
     })
 
 })

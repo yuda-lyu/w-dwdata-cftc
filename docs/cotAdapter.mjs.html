@@ -54,8 +54,9 @@ import { weekday } from './dates.mjs'
 
 
 //持倉報告之來源轉接(內部使用; 單一擁有者): 以w-dwdata-source之鉤子接入其單位迴圈——單位為報告日之年('YYYY'), 提交為merge(以報告日為穩定鍵合併, 舊鍵保留), 本體為該年各列之來源原值(pickRaw)之JSON陣列
-//每輪先以一個請求取該市場各年之列數(listUnits): 定出應有之年(市場最早之年起; 代號不存在即失敗)、供取得時驗列數(回應少於已知之列數即不完整, 不寫)
+//每輪先以一個請求取該市場各年之列數(listUnits): 定出應有之年(市場最早之年起; 代號不存在即失敗)、供取得時驗列數(回應少於已知之列數即不完整; 有列而各年列數無該年者無從核對; 皆不寫)
 //取得(obtain): 本輪須取之相鄰年以一個查詢取得(依報告日分頁, 跨頁以識別去重); 逐列檢核不合格者, 多年之查詢改為逐年重取, 使不合格只及於所在之年
+//開放(isOpen): 該年之界線(最後一份報告之估算公布時刻+timeGrace)之前, 或已存之檔取得於界線之前(界線之後確認一次)
 
 
 //SOURCE, 來源代號(資料夾之一段、opt.endpoint之來源)
@@ -102,29 +103,33 @@ let makeCotAdapter = (ds, sel, limit) => {
         return c
     }
 
-    //pageRows, 取得[from, to]之各列(依報告日分頁): 回傳 { fail }(請求失敗)、{ problem }(逐列檢核不合格)或 { recs: [{ raw, row }] }
+    //pageRows, 取得[from, to]之各列(依報告日分頁): 回傳 { fail }(請求失敗)、{ problem, request }(逐列檢核不合格; request為判定所依之單一請求, 須比對多列者不帶)或 { recs: [{ raw, row }], fetchedAt(第一頁之請求時刻) }
     let pageRows = async (env, from, to) => {
         let recs = []
         let got = new Map()
         let cur = from
         let prev = ''
+        let fetchedAt
         while (true) {
             let r = await env.fetch({ method: 'GET', url: buildUrl(env.endpoint, ds, rowsQuery(sel, cur, to, limit)), headers: { Accept: 'application/json' } }, classifyRows(limit))
             if (r.kind !== 'ok') {
                 return { fail: r }
+            }
+            if (fetchedAt === undefined) {
+                fetchedAt = r.fetchedAt
             }
             let data = r.result
             for (let x of data) {
                 let raw = pickRaw(x)
                 let row = rawToRow(raw)
                 if (row === null) {
-                    return { problem: 'invalidRow' }
+                    return { problem: 'invalidRow', request: r.request }
                 }
                 if (row.date &lt; cur || row.date > to || row.date &lt; prev) {
-                    return { problem: 'dateOutOfRange' }
+                    return { problem: 'dateOutOfRange', request: r.request }
                 }
                 if (sel.kind === 'code' ? row.code !== sel.code : row.market !== sel.name) {
-                    return { problem: 'marketMismatch' }
+                    return { problem: 'marketMismatch', request: r.request }
                 }
                 let s = JSON.stringify(raw)
                 let o = got.get(row.id)
@@ -139,33 +144,36 @@ let makeCotAdapter = (ds, sel, limit) => {
                 recs.push({ raw, row })
             }
             if (data.length &lt; limit) {
-                return { recs }
+                return { recs, fetchedAt }
             }
             let last = rawToRow(pickRaw(data[data.length - 1])).date
             if (last === cur) {
-                return { problem: 'overflow' } //整頁皆同一報告日, 無法前進
+                return { problem: 'overflow', request: r.request } //整頁皆同一報告日, 無法前進
             }
             cur = last
         }
     }
 
-    //buildYear, 一年之取得結果: 無列為empty; 同一報告日兩列為invalid(duplicate); 列數少於各年列數之查詢所示者為invalid(incomplete, 回應不完整不當成功)
-    let buildYear = (y, recs, years) => {
+    //buildYear, 一年之取得結果: 無列為empty(各年列數有該年者為incomplete); 同一報告日兩列為invalid(duplicate); 有列而各年列數無該年為invalid(noCount, 缺值不當成零); 列數少於各年列數之查詢所示者為invalid(incomplete, 回應不完整不當成功); ok與empty帶該查詢之取得時刻(快取供數年, 表頭之取得時刻不晚於實際取得)
+    let buildYear = (y, recs, years, fetchedAt) => {
         if (recs.length === 0) {
             if (years.has(y)) {
                 return { kind: 'invalid', code: 'incomplete' }
             }
-            return { kind: 'empty', result: { year: y } }
+            return { kind: 'empty', result: { year: y }, fetchedAt }
         }
         for (let i = 1; i &lt; recs.length; i++) {
             if (recs[i].row.date === recs[i - 1].row.date) {
                 return { kind: 'invalid', code: 'duplicate' }
             }
         }
-        if (years.has(y) &amp;&amp; recs.length &lt; years.get(y)) {
+        if (!years.has(y)) {
+            return { kind: 'invalid', code: 'noCount' }
+        }
+        if (recs.length &lt; years.get(y)) {
             return { kind: 'invalid', code: 'incomplete' }
         }
-        return { kind: 'ok', body: serRaws(recs.map((v) => v.raw)) }
+        return { kind: 'ok', body: serRaws(recs.map((v) => v.raw)), fetchedAt }
     }
 
     //fetchRun, 以一個查詢(可分頁)取得相鄰之數年, 結果存入env.cache('y:&lt;年>'); 逐列檢核不合格時, 多年者改為逐年重取
@@ -184,15 +192,25 @@ let makeCotAdapter = (ds, sel, limit) => {
                 }
                 return
             }
-            env.cache.set(`y:${run[0]}`, { kind: 'invalid', code: res.problem })
+            env.cache.set(`y:${run[0]}`, { kind: 'invalid', code: res.problem, request: res.request })
             return
         }
         for (let y of run) {
-            env.cache.set(`y:${y}`, buildYear(y, res.recs.filter((v) => v.row.date.slice(0, 4) === y), years))
+            env.cache.set(`y:${y}`, buildYear(y, res.recs.filter((v) => v.row.date.slice(0, 4) === y), years, res.fetchedAt))
         }
     }
 
     let isYear = (k) => typeof k === 'string' &amp;&amp; /^\d{4}$/.test(k) &amp;&amp; Number(k) >= MIN_YEAR
+
+    //isOpenYear, 年之開放(鉤子isOpen): 現在尚未過界線(該年最後一份報告之估算公布時刻+timeGrace); 或已存之檔(資料或記號)取得於界線之前——界線內存過而其後未再執行者, 界線之後仍重取一次(內容不變只更新表頭), 不致永缺其後公布之週。取得時刻無法解析者寧重取
+    let isOpenYear = (unit, env, stored) => {
+        let end = yearReleaseEndMs(Number(unit.key)) + env.timeGrace
+        if (env.now &lt; end) {
+            return true
+        }
+        let at = stored ? stored.fetchedAt : null //合格之已存檔之取得時刻(ISO字串), 其他為null
+        return typeof at === 'string' &amp;&amp; !(Date.parse(at) >= end)
+    }
 
     return defineAdapter({
         source: SOURCE,
@@ -223,7 +241,7 @@ let makeCotAdapter = (ds, sel, limit) => {
         listUnits: async (env) => {
             let c = await loadYears(env)
             if (c.fail) {
-                return { units: [], failed: [{ unit: null, kind: c.fail.kind, httpStatus: c.fail.httpStatus, attempts: c.fail.attempts }], pending: 0 }
+                return { units: [], failed: [{ unit: null, kind: c.fail.kind, httpStatus: c.fail.httpStatus, attempts: c.fail.attempts, request: c.fail.request }], pending: 0 }
             }
             let ys = [...c.years.keys()].sort()
             if (ys.length === 0) {
@@ -241,7 +259,7 @@ let makeCotAdapter = (ds, sel, limit) => {
         },
         unitKeyOfDay: (day) => day.slice(0, 4),
         isUnitKey: isYear,
-        isOpen: (unit, env) => env.now &lt; yearReleaseEndMs(Number(unit.key)) + env.timeGrace,
+        isOpen: isOpenYear,
         obtain: async (unit, env) => {
             let k = `y:${unit.key}`
             if (!env.cache.has(k)) {
@@ -288,7 +306,7 @@ export default makeCotAdapter
 <br class="clear">
 
 <footer>
-    Documentation generated by <a href="https://github.com/jsdoc3/jsdoc">JSDoc 4.0.5</a> on Thu Dec 03 2026 01:51:37 GMT+0800 (台北標準時間) using the <a href="https://github.com/clenemt/docdash">docdash</a> theme.
+    Documentation generated by <a href="https://github.com/jsdoc3/jsdoc">JSDoc 4.0.5</a> on Thu Dec 03 2026 11:46:06 GMT+0800 (台北標準時間) using the <a href="https://github.com/clenemt/docdash">docdash</a> theme.
 </footer>
 
 <script>prettyPrint();</script>

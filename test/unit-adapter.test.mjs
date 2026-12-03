@@ -37,7 +37,7 @@ let envOf = (o) => {
                     return r
                 }
                 let c = classify(Buffer.from(JSON.stringify(r.body)))
-                return { ...c, httpStatus: 200, attempts: 1, body: null }
+                return { ...c, httpStatus: 200, attempts: 1, body: null, request: calls.length, fetchedAt: r.fetchedAt }
             },
         },
     }
@@ -87,6 +87,19 @@ describe('unit-adapter', function() {
         assert.strictEqual(yearReleaseEndMs(2018), e18)
         assert.strictEqual(ad.isOpen({ key: '2018' }, { now: e18 - 1, timeGrace: 0 }), true)
         assert.strictEqual(ad.isOpen({ key: '2018' }, { now: e18, timeGrace: 0 }), false)
+        //已存之檔取得於界線(估算公布時刻+timeGrace)之前者仍開放(界線之後確認一次); 取得於界線之時或之後、無檔或不合格(fetchedAt為null)者不因此開放; 取得時刻無法解析者寧重取
+        let g = 60 * DAY
+        let after = { now: end + g + DAY, timeGrace: g }
+        let iso = (ms) => new Date(ms).toISOString()
+        let open = (stored) => ad.isOpen({ key: '2025' }, after, stored)
+        assert.strictEqual(open({ state: 'data', fetchedAt: iso(end + g - 1) }), true)
+        assert.strictEqual(open({ state: 'unconfirmed', fetchedAt: iso(end) }), true)
+        assert.strictEqual(open({ state: 'data', fetchedAt: iso(end + g) }), false)
+        assert.strictEqual(open({ state: 'data', fetchedAt: iso(end + g + 1) }), false)
+        assert.strictEqual(open({ state: 'absent', fetchedAt: null }), false)
+        assert.strictEqual(open({ state: 'bad', fetchedAt: null }), false)
+        assert.strictEqual(open(null), false)
+        assert.strictEqual(open({ state: 'data', fetchedAt: 'x' }), true)
     })
 
     it('P7 讀取之列帶公布日之估算: 週一至週五之報告日依規則; 週六、週日或1986年以前之報告日為null(其他錯誤不吞)', function() {
@@ -119,30 +132,54 @@ describe('unit-adapter', function() {
         assert.deepStrictEqual((await ad.listUnits(b.env)).units.map((u) => u.key), ['2019', '2020'])
         let c = envOf({ today: '2022-03-01', responses: [{ body: [] }] })
         assert.deepStrictEqual(await ad.listUnits(c.env), { units: [], failed: [{ unit: null, kind: 'marketNotFound', httpStatus: null, attempts: 0 }], pending: 0 })
-        let d = envOf({ today: '2022-03-01', responses: [{ kind: 'httpError', httpStatus: 503, attempts: 4 }] })
-        assert.deepStrictEqual((await ad.listUnits(d.env)).failed, [{ unit: null, kind: 'httpError', httpStatus: 503, attempts: 4 }])
+        let d = envOf({ today: '2022-03-01', responses: [{ kind: 'httpError', httpStatus: 503, attempts: 4, request: 1 }] })
+        assert.deepStrictEqual((await ad.listUnits(d.env)).failed, [{ unit: null, kind: 'httpError', httpStatus: 503, attempts: 4, request: 1 }]) //保留env.fetch之呼叫序號
         for (let bad of [[{ y: '2018', n: 'x' }], [{ y: '2018', n: '0' }], [{ y: '2018', n: '3' }, { y: '2018', n: '4' }], [{ y: '18', n: '3' }], { y: '2018' }]) {
             let e = envOf({ today: '2022-03-01', responses: [{ body: bad }] })
             assert.strictEqual((await ad.listUnits(e.env)).failed[0].kind, 'invalidResponse', JSON.stringify(bad))
         }
     })
 
-    it('P6 取得(obtain): 本單位起之相鄰須取之年以一個查詢取得(結果快取供其後之年), 不相鄰者另取; 某年之列數少於各年列數之查詢所示為invalid(incomplete); 無列而各年列數亦無該年為empty', async function() {
+    it('P6 取得(obtain): 本單位起之相鄰須取之年以一個查詢取得(結果快取供其後之年, 帶回該查詢之取得時刻), 不相鄰者另取; 某年之列數少於各年列數之查詢所示為invalid(incomplete); 有列而各年列數無該年為invalid(noCount, 缺值不當成零); 無列而各年列數亦無該年為empty', async function() {
         let data = tuesdays('2024-01-02', '2025-12-30').map((d) => rawRow('133741', d))
         let cache = new Map([['years', { years: new Map([['2024', 53], ['2025', 52], ['2026', 47]]) }]])
-        let a = envOf({ cache, needed: ['2024', '2025', '2027'], responses: [{ body: data }, { body: [] }] })
+        let a = envOf({ cache, needed: ['2024', '2025', '2027'], responses: [{ body: data, fetchedAt: 1000 }, { body: [], fetchedAt: 2000 }] })
         let o1 = await ad.obtain({ key: '2024' }, a.env)
         assert.strictEqual(o1.kind, 'ok')
+        assert.strictEqual(o1.fetchedAt, 1000)
         assert.strictEqual(a.calls.length, 1)
         assert.ok(decodeURIComponent(a.calls[0]).includes('>= \'2024-01-01T00:00:00.000\' AND report_date_as_yyyy_mm_dd <= \'2025-12-31T00:00:00.000\''))
         let o2 = await ad.obtain({ key: '2025' }, a.env)
         assert.strictEqual(o2.kind, 'ok')
+        assert.strictEqual(o2.fetchedAt, 1000)
         assert.strictEqual(a.calls.length, 1) //快取
         let o3 = await ad.obtain({ key: '2027' }, a.env)
-        assert.deepStrictEqual(o3, { kind: 'empty', result: { year: '2027' } })
+        assert.deepStrictEqual(o3, { kind: 'empty', result: { year: '2027' }, fetchedAt: 2000 })
         assert.strictEqual(a.calls.length, 2)
         let b = envOf({ cache: new Map([['years', { years: new Map([['2026', 47]]) }]]), needed: ['2026'], responses: [{ body: [] }] })
         assert.deepStrictEqual(await ad.obtain({ key: '2026' }, b.env), { kind: 'invalid', code: 'incomplete' })
+        let c = envOf({ cache: new Map([['years', { years: new Map([['2024', 53]]) }]]), needed: ['2025'], responses: [{ body: data.filter((x) => x.report_date_as_yyyy_mm_dd.startsWith('2025')) }] })
+        assert.deepStrictEqual(await ad.obtain({ key: '2025' }, c.env), { kind: 'invalid', code: 'noCount' })
+        //分頁: 取得時刻為第一頁(最早)者
+        let ad100 = makeCotAdapter(DATASETS.tff, SEL, 100)
+        let pages = [{ body: data.slice(0, 100), fetchedAt: 3000 }, { body: data.slice(99), fetchedAt: 4000 }]
+        let d = envOf({ cache: new Map([['years', { years: new Map([['2024', 53], ['2025', 52]]) }]]), needed: ['2024', '2025'], responses: pages })
+        let od = await ad100.obtain({ key: '2024' }, d.env)
+        assert.deepStrictEqual([od.kind, od.fetchedAt, d.calls.length], ['ok', 3000, 2])
+        //單一回應即可判定之逐列不合, 帶該請求之request; 須比對多列者(可能跨頁)不帶
+        let y25 = data.filter((x) => x.report_date_as_yyyy_mm_dd.startsWith('2025'))
+        let bads = [
+            ['invalidRow', ad, [{ ...y25[0], id: undefined }]],
+            ['dateOutOfRange', ad, [{ ...y25[0], report_date_as_yyyy_mm_dd: '2027-01-05T00:00:00.000' }]],
+            ['marketMismatch', ad, [{ ...y25[0], cftc_contract_market_code: '146021' }]],
+            ['overflow', ad100, Array.from({ length: 100 }, (_, i) => ({ ...y25[0], report_date_as_yyyy_mm_dd: '2025-01-01T00:00:00.000', id: `S${i}` }))],
+        ]
+        for (let [code, a1, body] of bads) {
+            let e = envOf({ cache: new Map([['years', { years: new Map([['2025', 52]]) }]]), needed: ['2025'], responses: [{ body }] })
+            assert.deepStrictEqual(await a1.obtain({ key: '2025' }, e.env), { kind: 'invalid', code, request: 1 }, code)
+        }
+        let conflict = envOf({ cache: new Map([['years', { years: new Map([['2025', 52]]) }]]), needed: ['2025'], responses: [{ body: [y25[0], { ...y25[0], open_interest_all: '1' }] }] })
+        assert.deepStrictEqual(await ad.obtain({ key: '2025' }, conflict.env), { kind: 'invalid', code: 'idConflict', request: undefined })
     })
 
 })

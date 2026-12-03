@@ -4,8 +4,8 @@
 
 ## 版本與發布
 
-- `package.json` 之 version 1.0.0(尚未發布;發布由使用者之流程).依賴 `w-dwdata-source ^1.0.1`、`wsemi ^1.9.94`(Level 5).
-- 建置:`toolg/gDistRollup.mjs` 產 `dist/w-dwdata-cftc.umd.js`(UMD;外部模組 path、fs、zlib、crypto).`npm pack` 之包於乾淨目錄安裝後,UMD 與 `src/WDwdataCftc.mjs` 之匯出相同,`test/tools/` 可深層取用,以 UMD 對本機假伺服器存讀一致(2026-12-03).
+- 已發布 1.0.1;其後之改動(改用 w-dwdata-source 1.0.2 之調適,見帳本〈破壞性變更紀錄〉)尚未發布,`package.json` 之 version 未改(發布由使用者之流程).依賴 `w-dwdata-source ^1.0.2`、`wsemi ^1.9.94`(Level 5).
+- 建置:`toolg/gDistRollup.mjs` 產 `dist/w-dwdata-cftc.umd.js`(UMD;外部模組 path、fs、zlib、crypto;w-dwdata-source 併入包內).`npm pack` 之包於乾淨目錄安裝後,UMD 與 `src/WDwdataCftc.mjs` 之匯出相同,以 UMD 與 ESM 對本機假伺服器之存讀行為一致,`test/tools/` 可深層取用(2026-12-03,最終碼).
 
 ## 各功能
 
@@ -15,16 +15,17 @@
 | 參數之檢測(經w-dwdata-source之opts) | 完成 | CF-OPT | `api-entrances`、`api-download` A13 |
 | 公布日之估算、美東時鐘 | 完成 | CF-REL、CF-CLK | `unit-release` |
 | 列之解析、年單位之本體、市場之指定 | 完成 | CF-ROW、CF-BODY、CF-MKT | `unit-datasets` |
-| 鉤子(年單位、merge、開放中之年、空回應) | 完成 | CF-ADP | `unit-adapter` |
+| 鉤子(年單位、merge、開放中之年與取得時刻、空回應、失敗之request) | 完成 | CF-ADP | `unit-adapter`、`api-save` V16~V19 |
 | 補抓與失敗政策(G1、G2、G3、G13)、回應之完整(H1) | 完成 | CF-UNIT、CF-H1 | `api-save` |
 | 請求之內容與分類、下載與分頁 | 完成 | CF-REQ、CF-DL | `api-download` |
 | 市場一覽 | 完成 | CF-MKTS | `api-markets` |
 | 同步 | 完成 | CF-SYNC | `api-save` V14 |
 
-- 測試:`npm test` 77 案全綠(7 檔;平行與 `--no-parallel` 皆綠;發布包解開之目錄亦綠).變異 45 項全數殺死(清單見 `exp/experience.md`〈2026-12-03 變異〉).連網核對 `node test/tools/liveNetwork.mjs save --no-retry` 1/1 通過(4 個請求,2026-12-03).
+- 測試:`npm test` 83 案全綠(7 檔;平行連跑 10 次與 `--no-parallel` 皆綠).變異 61 項全數殺死(清單見 `exp/experience.md`).eslint 0.發布包解開之目錄之全套 83/83.連網核對本輪未跑(上次 `liveNetwork.mjs save --no-retry` 1/1,2026-12-03,首版之碼).
 
 ## 已知缺口與待辦
 
 - 只收 TFF 兩個資料集;Legacy 與 Disaggregated 列為第二階段(使用端目前不需).
-- `opt.timeGrace` 經底層之執行參數讀取,使用者可設之上限約 24.8 日(預設 60 日不受限);已列對底層之回饋(`feedback/feedback.md`).
-- 連網核對之其他項目(download、markets、byName、paged、combined、rename)本輪未實跑(對來源之請求數上限);下次連網核對時跑全部.
+- 來源整年移除最早之年、或今年整年自來源消失時,舊檔保留但不回報異常(帳本 CF-UNIT〈已知限制〉;後者待裁示是否處理).
+- 1.0.1 版寫下之表頭,其取得時刻為各年開始處理之時刻(非請求時刻);處理中恰跨過界線而寫下者不會自動確認,須 `refetchDays` 重取(機率極低).
+- 連網核對之其他項目(download、markets、byName、paged、combined、rename)未實跑(對來源之請求數上限);下次連網核對時跑全部.
