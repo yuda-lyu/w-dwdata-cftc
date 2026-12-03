@@ -124,6 +124,9 @@ describe('unit-datasets', function() {
             { ...btc[0], report_date_as_yyyy_mm_dd: '2026-13-07T00:00:00.000' },
             { ...btc[0], report_date_as_yyyy_mm_dd: '2026-02-30T00:00:00.000' },
             { ...btc[0], report_date_as_yyyy_mm_dd: '0099-07-07T00:00:00.000' },
+            { ...btc[0], report_date_as_yyyy_mm_dd: '0000-02-29T00:00:00.000' }, //0000年為閏年(wsemi之isday認其存在), 仍早於下限
+            { ...btc[0], report_date_as_yyyy_mm_dd: '1899-12-31T00:00:00.000' },
+            { ...btc[0], report_date_as_yyyy_mm_dd: '2100-02-29T00:00:00.000' }, //2100年非閏年(百年不閏)
             { ...btc[0], report_date_as_yyyy_mm_dd: 20260707 },
             { ...btc[0], commodity_name: 'A\nB' },
             { ...btc[0], contract_units: `x${NUL}y` },
@@ -132,6 +135,10 @@ describe('unit-datasets', function() {
         for (let [i, b] of bad.entries()) {
             assert.strictEqual(rawToRow(b), null, `case ${i}`)
         }
+        //下限(1900年)以後之存在曆日(含閏日)為合格
+        assert.strictEqual(rawToRow({ ...btc[0], report_date_as_yyyy_mm_dd: '1900-01-01T00:00:00.000' }).date, '1900-01-01')
+        assert.strictEqual(rawToRow({ ...btc[0], report_date_as_yyyy_mm_dd: '2024-02-29T00:00:00.000' }).date, '2024-02-29')
+        assert.strictEqual(rawToRow({ ...btc[0], report_date_as_yyyy_mm_dd: '2000-02-29T00:00:00.000' }).date, '2000-02-29') //2000年為閏年(四百年閏)
     })
 
     it('D10 列級系統欄位不是ISO 8601 UTC者為null(不使整列不合格); 來源多出之鍵略過', function() {

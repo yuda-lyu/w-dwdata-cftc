@@ -1,4 +1,5 @@
 import assert from 'assert'
+import { spawnSync } from 'child_process'
 import { getRelease, holidaysOfYear, isHoliday, releaseDateOf, lastReportDateOf, yearReleaseEndMs } from '../src/release.mjs'
 import { etClock, etOffsetAt } from '../src/etClock.mjs'
 import { fxJson } from './tools/socrata.mjs'
@@ -23,6 +24,86 @@ let SCHEDULE_2026 = [
     ['2026-11-03', '2026-11-06'], ['2026-11-10', '2026-11-16'], ['2026-11-17', '2026-11-20'], ['2026-11-24', '2026-11-30'],
     ['2026-12-01', '2026-12-04'], ['2026-12-08', '2026-12-11'], ['2026-12-15', '2026-12-18'], ['2026-12-22', '2026-12-28'],
 ]
+
+
+//獨立參考解(依CF-REL之規則; 以逐日推進之Date實作, 不用受測之src與wsemi之日期函數)
+//utcDate, 年月日之UTC日期(setUTCFullYear: 年份0~99不對映為19xx)
+let utcDate = (y, m, d) => {
+    let t = new Date(0)
+    t.setUTCFullYear(y, m - 1, d)
+    return t
+}
+let ymd = (t) => t.toISOString().slice(0, 10)
+let plus = (s, n) => {
+    let t = new Date(`${s}T00:00:00Z`)
+    t.setUTCDate(t.getUTCDate() + n)
+    return ymd(t)
+}
+let dowOf = (s) => new Date(`${s}T00:00:00Z`).getUTCDay()
+
+//refMonth, 某月之各日('YYYY-MM-DD')
+let refMonth = (y, m) => {
+    let out = []
+    for (let d = 1; d <= 31; d++) {
+        let t = utcDate(y, m, d)
+        if (t.getUTCMonth() === m - 1) {
+            out.push(ymd(t))
+        }
+    }
+    return out
+}
+
+let refCache = new Map()
+let refHolidays = (y) => {
+    if (refCache.has(y)) {
+        return refCache.get(y)
+    }
+    let nth = (m, dow, n) => refMonth(y, m).filter((s) => dowOf(s) === dow)[n - 1]
+    let obs = (yy, m, d) => {
+        let s = ymd(utcDate(yy, m, d))
+        return dowOf(s) === 6 ? plus(s, -1) : dowOf(s) === 0 ? plus(s, 1) : s
+    }
+    let all = [obs(y, 1, 1), obs(y + 1, 1, 1), nth(1, 1, 3), nth(2, 1, 3), refMonth(y, 5).filter((s) => dowOf(s) === 1).at(-1), obs(y, 7, 4), nth(9, 1, 1), nth(10, 1, 2), obs(y, 11, 11), nth(11, 4, 4), obs(y, 12, 25)]
+    if (y >= 2021) {
+        all.push(obs(y, 6, 19))
+    }
+    let s = new Set(all.filter((v) => v.slice(0, 4) === String(y).padStart(4, '0')))
+    refCache.set(y, s)
+    return s
+}
+
+let refIsHoliday = (s) => refHolidays(Number(s.slice(0, 4))).has(s)
+
+//refLastReport, 該年最後一個週二, 遇假日為其前一日
+let refLastReport = (y) => {
+    let d = refMonth(y, 12).filter((s) => dowOf(s) === 2).at(-1)
+    return refIsHoliday(d) ? plus(d, -1) : d
+}
+
+//refRelease, 當週週五, 週三至週五每一假日順延一個營業日
+let refRelease = (date) => {
+    let friday = plus(date, 5 - dowOf(date))
+    let n = [plus(friday, -2), plus(friday, -1), friday].filter(refIsHoliday).length
+    let r = friday
+    while (n > 0) {
+        r = plus(r, 1)
+        if (dowOf(r) >= 1 && dowOf(r) <= 5 && !refIsHoliday(r)) {
+            n--
+        }
+    }
+    return r
+}
+
+
+//runIsolated, 於子行程呼叫release.mjs之函數(懸置之回歸以子行程逾時呈現; 同步之無限迴圈在mocha行程內無法以逾時中止)
+let runIsolated = (calls) => {
+    let url = new URL('../src/release.mjs', import.meta.url).href
+    let code = `import * as m from ${JSON.stringify(url)}; let out = ${JSON.stringify(calls)}.map(([f, a]) => { try { return { v: m[f](a) } } catch (e) { return { err: e.message } } }); console.log(JSON.stringify(out))`
+    let r = spawnSync(process.execPath, ['--input-type=module', '-e', code], { encoding: 'utf8', timeout: 10000, windowsHide: true })
+    assert.ok(!r.error, `子行程未於時限內結束: ${r.error && r.error.code}`)
+    assert.strictEqual(r.status, 0, r.stderr)
+    return JSON.parse(r.stdout)
+}
 
 
 describe('unit-release', function() {
@@ -157,6 +238,91 @@ describe('unit-release', function() {
             assert.strictEqual(etClock.dayOf(m), d, d)
             assert.strictEqual(etClock.dayOf(m - 1) < d, true, d)
         }
+    })
+
+    it('L12 聯邦假日、某年最後一份報告與公布日之估算, 與依規則逐日推算之參考解逐一相符(1986~2100與9990~9998年; 含閏年、跨月、跨年之移補)', function() {
+        let years = []
+        for (let y = 1986; y <= 2100; y++) {
+            years.push(y)
+        }
+        for (let y = 9990; y <= 9998; y++) {
+            years.push(y)
+        }
+        let badHolidays = years.filter((y) => JSON.stringify([...holidaysOfYear(y)].sort()) !== JSON.stringify([...refHolidays(y)].sort()))
+        assert.deepStrictEqual(badHolidays, [])
+        let badLast = years.filter((y) => lastReportDateOf(y) !== refLastReport(y)).map((y) => `${y}: ${lastReportDateOf(y)} != ${refLastReport(y)}`)
+        assert.deepStrictEqual(badLast, [])
+        let n = 0
+        let bad = []
+        let crossYear = 0
+        for (let d = '1986-01-01'; d <= '2100-12-31'; d = plus(d, 1)) {
+            if (dowOf(d) === 0 || dowOf(d) === 6) {
+                continue
+            }
+            n++
+            let want = refRelease(d)
+            if (want.slice(0, 4) !== d.slice(0, 4)) {
+                crossYear++
+            }
+            if (releaseDateOf(d) !== want) {
+                bad.push(`${d}: ${releaseDateOf(d)} != ${want}`)
+            }
+        }
+        assert.deepStrictEqual(bad.slice(0, 5), [])
+        //資料之鑑別前提: 走訪夠多之日, 且含公布日跨至次年者
+        assert.ok(n > 29000 && crossYear > 100, `${n} ${crossYear}`)
+    })
+
+    it('L13 跨年與跨月之邊界: 週五為元旦之移補(併入前一年)者公布日順延至次年; 閏年二月之報告公布於三月', function() {
+        assert.strictEqual(releaseDateOf('2021-12-28'), '2022-01-03') //2021-12-31為2022年元旦之放假日(週五)
+        assert.strictEqual(releaseDateOf('2024-02-27'), '2024-03-01') //閏年: 2024-02-29為週四
+        assert.strictEqual(releaseDateOf('2023-02-28'), '2023-03-03')
+        assert.strictEqual(releaseDateOf('2028-02-29'), '2028-03-03')
+        assert.strictEqual(lastReportDateOf(2029), '2029-12-24') //2029-12-25為週二(聖誕節): 改為前一日
+        assert.strictEqual(getRelease('2021-12-28').releaseAt, '2022-01-03T20:30:00.000Z')
+    })
+
+    it('L14 公布日超出西曆9999年者(9999-12-27起之週: 10000年元旦之放假日9999-12-31使公布順延至10000-01-03): getRelease拋錯、releaseDateOf回\'\', 皆不懸置; 前一週照常', function() {
+        let out = runIsolated([
+            ['getRelease', '9999-12-27'],
+            ['getRelease', '9999-12-31'],
+            ['releaseDateOf', '9999-12-28'],
+            ['releaseDateOf', '9999-12-26'],
+            ['yearReleaseEndMs', 9999],
+            ['getRelease', '9999-12-26'],
+            ['getRelease', '9999-12-24'],
+            ['releaseDateOf', '9999-12-25'],
+            ['lastReportDateOf', 9999],
+        ])
+        let msg = 'invalid date: must be 9999-12-24 or earlier'
+        assert.deepStrictEqual(out.slice(0, 5), [{ err: msg }, { err: msg }, { v: '' }, { v: '' }, { err: msg }])
+        assert.deepStrictEqual(out[5], { err: 'invalid date: must be a weekday (Monday to Friday)' }) //週日仍依週末拒收
+        assert.deepStrictEqual(out[6].v, { releaseDate: '9999-12-27', releaseAt: '9999-12-27T20:30:00.000Z' }) //9999-12-24(聖誕節之放假日)為週五: 順延至週一
+        assert.strictEqual(out[7].v, '9999-12-27') //週六之所在週亦同
+        assert.strictEqual(out[8].v, '9999-12-28')
+    })
+
+    it('L15 內部函數遇不存在或非標準寫法之日期字串、超出0000~9999之年者回傳\'\'(同wsemi之日期函數; 公開之getRelease先行檢查而拋錯, 不受影響)', function() {
+        let out = runIsolated([
+            ['releaseDateOf', '2026-02-30'],
+            ['releaseDateOf', '2026-13-01'],
+            ['releaseDateOf', 'abc'],
+            ['releaseDateOf', ''],
+            ['releaseDateOf', '+010000-01-01'],
+            ['lastReportDateOf', 10000],
+        ])
+        assert.deepStrictEqual(out, [{ v: '' }, { v: '' }, { v: '' }, { v: '' }, { v: '' }, { v: '' }])
+    })
+
+    it('L16 報告日之下限: 1900年以前視為不合格之值(含0000~0099年), 1900~1985年者為早於1986-01-01', function() {
+        for (let b of ['0000-01-04', '0050-03-08', '0099-12-31', '1899-12-29']) {
+            assert.throws(() => getRelease(b), /^Error: invalid date: must be a date string YYYY-MM-DD$/, b)
+        }
+        for (let b of ['1900-01-02', '1985-12-31']) {
+            assert.throws(() => getRelease(b), /^Error: invalid date: must be 1986-01-01 or later$/, b)
+        }
+        assert.strictEqual(getRelease('1986-01-01').releaseDate, '1986-01-06') //下限當日(含); 當週之元旦(週三)使公布順延至週一
+        assert.strictEqual(getRelease('1986-01-07').releaseDate, '1986-01-10')
     })
 
 })

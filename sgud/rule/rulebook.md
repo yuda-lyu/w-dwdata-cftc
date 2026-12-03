@@ -34,8 +34,20 @@
 ### CF-REL 公布日之估算(單一擁有者:`src/release.mjs`)
 
 - 公布日 = 報告日當週之週五,該週**週三至週五**每有一個美國聯邦假日即順延一個營業日(週一、週二之假日不順延);公布時刻為美東15:30.聯邦假日表含六月節(2021起).某年最後一份報告為該年最後一個週二(遇假日為其前一日),其估算公布時刻供開放中之年之判斷.
+- 週三至週五之假日以**固定三步**走訪(自週二起加1~3日);不得以日期字串之大小為迴圈終止條件(超出`9999-12-31`或日期無效時`addDay`回`''`,`''`之比較恆成立而永不終止).
+- 內部函數`releaseDateOf`、`lastReportDateOf`遇不存在或非標準寫法之日期字串、超出0000~9999回`''`(同wsemi之日期函數);公開之`getRelease`先檢查而拋錯.非字串之輸入仍拋`TypeError`(`toMs`).
+- 公布日超出西曆9999年者(`date`所在週之週五為`9999-12-31`,即10000年元旦之放假日):`releaseDateOf`回`''`,`getRelease`拋`invalid date: must be 9999-12-24 or earlier`.
 - 依據:CFTC公布日程(2026-12-03讀取,52個公布日全數相符)、`:created_at`(220週中199週相符;其餘21週之成因見〈站點與判準〉).估算不含非預期之休館、停擺與補發.
-- 測試:`unit-release` L1~L10.
+- 已知限制:`holidaysOfYear(9999)`不含`9999-12-31`(10000年元旦之放假日;該週之公布日已依上條視為不可表示).1986年以前(公開函數不可達)之年份0~99,`holidaysOfYear`、`releaseDateOf`、`lastReportDateOf`以19xx年之星期推算原年份(`weekday`以`Date.UTC`計),結果不正確;星期類函數改用wsemi時一併消除.
+- 測試:`unit-release` L1~L10、L12~L16.
+
+### CF-DATE 曆法運算(單一擁有者:`src/dates.mjs`;加減日與月末日經wsemi)
+
+- 加減日一律wsemi之`addDay`、月末日一律`getMonthLastDay`,日期是否存在一律`isday`;本套件不自寫加減日、月末日、閏年判斷.
+- wsemi尚無者暫自行實作:星期(`weekday`、`nthWeekday`、`lastWeekday`之星期部分)、`'YYYY-MM-DD'`與UTC毫秒之換算(`toMs`、`fromMs`)、美東時鐘(`etClock.mjs`,`Intl`).
+- `isDate` = `isday`且年份在`MIN_YEAR`(1900)以後:資料合理性下限(本套件之TFF資料自2006年起、公布日之估算自1986年起),早於1900者必非本來源之資料.
+- 盤點:`src/`內搜`Date\.UTC|getUTC|new Date|86400000`,允許之站點僅:`dates.mjs`之`toMs`、`fromMs`、`weekday`;`release.mjs`之`nthWeekday`、`observed`之建日、`getRelease`之`releaseAt`;`etClock.mjs`之`Intl`;`opts.mjs`之`DAY_MS`(期間長度,非曆法運算).
+- 測試:`unit-release` L12~L16、`unit-datasets` D9.
 
 ### CF-CLK 美東時鐘(單一擁有者:`src/etClock.mjs`)
 
@@ -113,16 +125,17 @@
 
 ### CF-STD 標準檔
 
-- `package.json`(name、dependencies `w-dwdata-source ^1.0.2`、`wsemi ^1.9.94`;scripts只`test`與`deploy`)、`script.txt`逐字同w-dwdata-binance、`toolg/`依dspec〈自有套件之發布與建置腳本〉(gDistRollup以`'./src'`、`'./dist'`,外部模組path、fs、zlib、crypto).dist內含w-dwdata-source(非外部模組),升底層後須重建dist.
+- `package.json`(name、dependencies `w-dwdata-source ^1.0.3`、`wsemi ^1.9.97`〔`addDay`、`getMonthLastDay`起於此版〕;scripts只`test`與`deploy`)、`script.txt`逐字同w-dwdata-binance、`toolg/`依dspec〈自有套件之發布與建置腳本〉(gDistRollup以`'./src'`、`'./dist'`,外部模組path、fs、zlib、crypto).dist內含w-dwdata-source與wsemi(非外部模組),升底層或wsemi後須重建dist.
 
 ## 破壞性變更紀錄
 
+- 1.0.3之後(尚未發布;日期處理改用wsemi):`getRelease`對西曆9999-12-27 ~ 12-31之日期原永不返回,現拋`invalid date: must be 9999-12-24 or earlier`;`src/dates.mjs`不再匯出`addDays`(內部模組);內部函數`releaseDateOf`、`lastReportDateOf`遇無效或超界之輸入回`''`(原照算或拋`RangeError`);相依需`wsemi ≥ 1.9.97`.公開函數於1986-01-01 ~ 9999-12-25之回傳不變(新舊逐日對拍0差異).
 - 1.0.1之後(尚未發布;改用w-dwdata-source 1.0.2之調適):`failed`每筆多`request`;不合格之舊檔而來源無資料者`unrepaired`(原為寫記號);`readCot`遇只剩本體之年拒絕(原為略過該年);`downloadCot`逐列不合之紀錄`kind[invalid]`(原`obtainError`);界線內存過之年於界線之後多重取一次(只更新表頭或補週);各年列數缺某年而有列者`invalid`(原照存);`opt.timeGrace`可大於約24.8日.
 - 1.0.0(首版):相對於提案之原型(未發布)——存檔由每年一個CSV改為w-dwdata-source之年單位(`<年>.body.gz`、`.head.json`,位置加`cftc/`一段);`readCot`改非同步;`saveCot`之回傳改為底層之結果物件;`syncCot`之事件改為底層之`syncRun`、`syncDone`、`syncSkip`;`opt.dayStart`之預設由2006-01-01改為市場最早之年.
 
 ## 變異驗證(鑑別力)
 
-- 清單為一次性(結案即刪);跑器用底層之`node_modules/w-dwdata-source/test/tools/mutate.mjs`:複製至`./tmp/<案>/`,旁置本套件之`mutations.mjs`(匯出`MUTATIONS`:`{ id, file, desc, anchor, repl }`),以套件根為工作目錄`node ./tmp/<案>/mutate.mjs --out ./tmp/<案>/out`(鏡像根只複製`src`、`test`、`package.json`;錨點不唯一即報).清單見`sgud/exp/experience.md`〈2026-12-03 變異〉與〈2026-12-03 改用1.0.2〉.
+- 清單為一次性(結案即刪);跑器用底層之`node_modules/w-dwdata-source/test/tools/mutate.mjs`:複製至`./tmp/<案>/`,旁置本套件之`mutations.mjs`(匯出`MUTATIONS`:`{ id, file, desc, anchor, repl }`),以套件根為工作目錄`node ./tmp/<案>/mutate.mjs --out ./tmp/<案>/out`(鏡像根只複製`src`、`test`、`package.json`;錨點不唯一即報).清單見`sgud/exp/experience.md`〈2026-12-03 變異〉、〈2026-12-03 改用1.0.2〉與〈2026-12-03 日期處理改用wsemi〉.
 
 ## 站點與判準(實測;公開端點,不帶金鑰)
 

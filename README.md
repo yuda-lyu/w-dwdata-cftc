@@ -18,7 +18,7 @@ To view documentation or get support, visit [docs](https://yuda-lyu.github.io/w-
 npm i w-dwdata-cftc
 ```
 
-Node.js 18 以上(內建之 `fetch` 與含完整 ICU 之 `Intl`,官方發行版皆有)。執行期依賴:`wsemi`、`w-dwdata-source`(家族共用底層:請求、重試、節制、單位存檔與補抓、同步、選項之讀取)。
+Node.js `^20.16.0 || >=22.3.0`(與依賴之 wsemi 之 `engines` 一致;需內建之 `fetch` 與含完整 ICU 之 `Intl`,官方發行版皆有)。執行期依賴:`wsemi`、`w-dwdata-source`(家族共用底層:請求、重試、節制、單位存檔與補抓、同步、選項之讀取)。
 
 #### Example:
 ```alias
@@ -95,7 +95,7 @@ CME 之比特幣與以太幣期貨、E-mini 標普 500、E-mini 那斯達克 100
 | `syncCot(name, code, opt)` | 每 `opt.timeSyncInterval` 毫秒執行一輪 `saveCot`;前一輪未結束時略過該輪 | `{ run, stop }` |
 | `readCot(fdData, name, code, opt)` | 讀取已存之各列(不連網、不寫檔;非同步逐檔讀取) | Promise:各列之陣列(依報告日遞增);資料夾不存在為 `[]`;年單位不合格(含只剩本體、表頭遺失者)時 reject `invalid data file: must be a complete file written by the save function (save again to fetch it), report[tff/133741] unit[2025]` |
 | `listMarkets(opt)` | 列出資料集內之市場(契約代碼、名稱、首末報告日、列數) | Promise:`[{ code, market, dateFrom, dateTo, n }]`;失敗為 `undefined` |
-| `getRelease(date)` | 估算報告日之公布日與公布時刻(見上) | `{ releaseDate, releaseAt }`;日期不合格(含週末、1986 年以前)時拋錯 |
+| `getRelease(date)` | 估算報告日之公布日與公布時刻(見上) | `{ releaseDate, releaseAt }`;日期不合格(含週末、1986 年以前、晚於 9999-12-24)時拋錯 |
 
 ### saveCot 之結果物件
 
@@ -143,7 +143,7 @@ CME 之比特幣與以太幣期貨、E-mini 標普 500、E-mini 那斯達克 100
 | `dateStart`、`dateEnd`(`downloadCot`) | 有效之 `YYYY-MM-DD`;`dateEnd` 未給(`undefined`、`null`)為取至最新,給了不得早於 `dateStart` |
 | `name` | 單一資料夾名(儲存路徑之一段;wsemi `chkPath` 之 segment 規則) |
 | `fdData`(`readCot`) | 非空字串且不含 NUL |
-| `date`(`getRelease`) | `YYYY-MM-DD`,週一至週五,1986-01-01 以後 |
+| `date`(`getRelease`) | `YYYY-MM-DD`,週一至週五,1986-01-01 ~ 9999-12-24 |
 
 引數無效、`opt` 給了而非一般物件、`opt.proxy` 給了,或下表標「拒絕」之選項無效者,於任何請求、建夾、寫檔**之前**拒絕:回傳 Promise 之函數為 reject,`syncCot`(未啟動計時器)與 `getRelease` 同步拋錯。訊息之格式為 `invalid <名稱>: must ...`,不帶傳入之值。
 
@@ -208,7 +208,7 @@ npm test
 
 | 檔 | 案數 | 內容 |
 |---|---|---|
-| `unit-release` | 11 | 公布日之估算(2026 年公布日程 52 個公布日、聯邦假日、220 週實際上傳時刻之核對)、某年最後一份報告、美東時鐘 |
+| `unit-release` | 16 | 公布日之估算(2026 年公布日程 52 個公布日、聯邦假日、220 週實際上傳時刻之核對、依規則逐日推算之參考解、跨年與閏年之邊界、9999 年末與無效輸入、1900 與 1986 年之下限)、某年最後一份報告、美東時鐘 |
 | `unit-datasets` | 14 | 資料集、90 欄之對應、真實列之解析、本體之往返與檢核、市場之指定、代號之資料夾名 |
 | `unit-adapter` | 7 | 鉤子之契約(w-dwdata-source 之 `checkAdapterContract`)、年鍵、開放中之年(含已存之取得時刻)、空回應之分類、各年列數之列舉、相鄰之年一請求與其取得時刻、計數缺值、逐列不合之請求序號 |
 | `api-save` | 22 | 首存、續存、G1 補回、G2 空回應、不合格之舊檔不覆寫、G3 單年失敗不停、G13 不刪舊列、H1 不完整不當成功、分頁、代號不存在、重取、`+` 代號與 `tffCombined`、並行、同步、真實回應之往返、界線之後之確認重取(注入之牆鐘) |
