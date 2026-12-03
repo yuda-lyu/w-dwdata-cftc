@@ -1,9 +1,9 @@
 {
   "name": "w-dwdata-cftc",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "main": "dist/w-dwdata-cftc.umd.js",
   "dependencies": {
-    "w-dwdata-source": "^1.0.2",
+    "w-dwdata-source": "^1.0.3",
     "wsemi": "^1.9.95"
   },
   "devDependencies": {
