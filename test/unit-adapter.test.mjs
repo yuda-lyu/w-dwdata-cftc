@@ -102,15 +102,18 @@ describe('unit-adapter', function() {
         assert.strictEqual(open({ state: 'data', fetchedAt: 'x' }), true)
     })
 
-    it('P7 讀取之列帶公布日之估算: 週一至週五之報告日依規則; 週六、週日或1986年以前之報告日為null(其他錯誤不吞)', function() {
+    it('P7 讀取之列帶公布日之估算: 週一至週五之報告日依規則(1986年起), 週六、週日為null; 其他錯誤不吞(不是存在之日、早於1986年者拋錯)', function() {
         let mk = (d) => rawRow('133741', d)
-        let body = serRaws([mk('2026-11-24'), mk('2026-11-27'), mk('2026-11-28')].map(pickRaw))
+        let body = serRaws([mk('2026-11-24'), mk('2026-11-27'), mk('2026-11-28'), mk('2026-11-29')].map(pickRaw))
         let p = ad.checkStored(body, { state: 'data' }, { key: '2026' }, null).parsed
         let rows = ad.rowsOf(p, 'cot', { from: null, to: null })
-        assert.deepStrictEqual(rows.map((r) => [r.date, r.releaseDate, r.releaseAt]), [['2026-11-24', '2026-11-30', '2026-11-30T20:30:00.000Z'], ['2026-11-27', '2026-11-30', '2026-11-30T20:30:00.000Z'], ['2026-11-28', null, null]])
+        assert.deepStrictEqual(rows.map((r) => [r.date, r.releaseDate, r.releaseAt]), [['2026-11-24', '2026-11-30', '2026-11-30T20:30:00.000Z'], ['2026-11-27', '2026-11-30', '2026-11-30T20:30:00.000Z'], ['2026-11-28', null, null], ['2026-11-29', null, null]])
         let old = makeCotAdapter(DATASETS.tff, SEL, 5000)
         let p2 = old.checkStored(serRaws([mk('1986-01-07')].map(pickRaw)), { state: 'data' }, { key: '1986' }, null).parsed
         assert.strictEqual(old.rowsOf(p2, 'cot', { from: null, to: null })[0].releaseDate, '1986-01-10')
+        //本體之檢核(checkStored)先擋下此二者; 直接給rowsOf時估算之錯誤原樣拋出, 不填null
+        assert.throws(() => ad.rowsOf({ rows: [{ date: '2026-02-31' }] }, 'cot', { from: null, to: null }), /^Error: invalid date: must be a date string YYYY-MM-DD$/)
+        assert.throws(() => ad.rowsOf({ rows: [{ date: '1985-12-31' }] }, 'cot', { from: null, to: null }), /^Error: invalid date: must be 1986-01-01 or later$/)
     })
 
     it('P4 空回應之分類: 今年(美東)以後為transient(不寫、下輪再取), 過去之年為unconfirmed(寫記號、可重驗); 記號之本體須為空', function() {

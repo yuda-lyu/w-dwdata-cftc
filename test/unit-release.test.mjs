@@ -1,7 +1,7 @@
 import assert from 'assert'
 import { spawnSync } from 'child_process'
 import { getRelease, holidaysOfYear, isHoliday, releaseDateOf, lastReportDateOf, yearReleaseEndMs } from '../src/release.mjs'
-import { etClock, etOffsetAt } from '../src/etClock.mjs'
+import { etClock } from '../src/etClock.mjs'
 import { fxJson } from './tools/socrata.mjs'
 
 
@@ -95,15 +95,20 @@ let refRelease = (date) => {
 }
 
 
-//runIsolated, 於子行程呼叫release.mjs之函數(懸置之回歸以子行程逾時呈現; 同步之無限迴圈在mocha行程內無法以逾時中止)
-let runIsolated = (calls) => {
-    let url = new URL('../src/release.mjs', import.meta.url).href
-    let code = `import * as m from ${JSON.stringify(url)}; let out = ${JSON.stringify(calls)}.map(([f, a]) => { try { return { v: m[f](a) } } catch (e) { return { err: e.message } } }); console.log(JSON.stringify(out))`
-    let r = spawnSync(process.execPath, ['--input-type=module', '-e', code], { encoding: 'utf8', timeout: 10000, windowsHide: true })
+//SRC_RELEASE、SRC_CLOCK, 子行程匯入之受測模組
+let SRC_RELEASE = new URL('../src/release.mjs', import.meta.url).href
+let SRC_CLOCK = new URL('../src/etClock.mjs', import.meta.url).href
+
+//runChild, 於子行程執行ESM程式碼(輸出一行JSON); env為追加之環境變數
+let runChild = (code, env = {}) => {
+    let r = spawnSync(process.execPath, ['--input-type=module', '-e', code], { encoding: 'utf8', timeout: 10000, windowsHide: true, env: { ...process.env, ...env } })
     assert.ok(!r.error, `子行程未於時限內結束: ${r.error && r.error.code}`)
     assert.strictEqual(r.status, 0, r.stderr)
     return JSON.parse(r.stdout)
 }
+
+//runIsolated, 於子行程呼叫release.mjs之函數(懸置之回歸以子行程逾時呈現; 同步之無限迴圈在mocha行程內無法以逾時中止)
+let runIsolated = (calls) => runChild(`import * as m from ${JSON.stringify(SRC_RELEASE)}; let out = ${JSON.stringify(calls)}.map(([f, a]) => { try { return { v: m[f](a) } } catch (e) { return { err: e.message } } }); console.log(JSON.stringify(out))`)
 
 
 describe('unit-release', function() {
@@ -229,8 +234,10 @@ describe('unit-release', function() {
         assert.strictEqual(new Date(etClock.midnightOf('2026-11-02')).toISOString(), '2026-11-02T05:00:00.000Z')
         assert.ok(Number.isNaN(etClock.midnightOf('2026-02-30')))
         assert.ok(Number.isNaN(etClock.midnightOf(null)))
-        assert.strictEqual(etOffsetAt(Date.parse('2026-01-15T12:00:00Z')), -300)
-        assert.strictEqual(etOffsetAt(Date.parse('2026-07-15T12:00:00Z')), -240)
+        assert.ok(Number.isNaN(etClock.midnightOf(['2026-03-08']))) //非字串者(不因字串化而成日期)
+        assert.ok(Number.isNaN(etClock.midnightOf('2026-03-08T00:00:00'))) //只收日期
+        assert.strictEqual(new Date(etClock.midnightOf('2026-01-15')).toISOString(), '2026-01-15T05:00:00.000Z') //冬令UTC-5
+        assert.strictEqual(new Date(etClock.midnightOf('2026-07-15')).toISOString(), '2026-07-15T04:00:00.000Z') //夏令UTC-4
         //midnightOf與dayOf互逆(每日; 跨兩次日光節約轉換)
         for (let t = Date.parse('2026-01-01T12:00:00Z'); t < Date.parse('2027-01-01T00:00:00Z'); t += 86400000) {
             let d = new Date(t).toISOString().slice(0, 10)
@@ -240,8 +247,11 @@ describe('unit-release', function() {
         }
     })
 
-    it('L12 聯邦假日、某年最後一份報告與公布日之估算, 與依規則逐日推算之參考解逐一相符(1986~2100與9990~9998年; 含閏年、跨月、跨年之移補)', function() {
+    it('L12 聯邦假日、某年最後一份報告與公布日之估算, 與依規則逐日推算之參考解逐一相符(0~99、1986~2100與9990~9998年; 含閏年、跨月、跨年之移補; 年份0~99不對映為19xx)', function() {
         let years = []
+        for (let y = 0; y <= 99; y++) {
+            years.push(y)
+        }
         for (let y = 1986; y <= 2100; y++) {
             years.push(y)
         }
@@ -271,6 +281,17 @@ describe('unit-release', function() {
         assert.deepStrictEqual(bad.slice(0, 5), [])
         //資料之鑑別前提: 走訪夠多之日, 且含公布日跨至次年者
         assert.ok(n > 29000 && crossYear > 100, `${n} ${crossYear}`)
+        //年份1~99之公布日(內部函數之域; 公開之getRelease以1986年為下限): 星期不得以19xx年推算
+        let badLow = []
+        for (let d = '0001-01-01'; d <= '0099-12-31'; d = plus(d, 1)) {
+            if (dowOf(d) === 0 || dowOf(d) === 6) {
+                continue
+            }
+            if (releaseDateOf(d) !== refRelease(d)) {
+                badLow.push(`${d}: ${releaseDateOf(d)} != ${refRelease(d)}`)
+            }
+        }
+        assert.deepStrictEqual(badLow.slice(0, 5), [])
     })
 
     it('L13 跨年與跨月之邊界: 週五為元旦之移補(併入前一年)者公布日順延至次年; 閏年二月之報告公布於三月', function() {
@@ -310,8 +331,13 @@ describe('unit-release', function() {
             ['releaseDateOf', ''],
             ['releaseDateOf', '+010000-01-01'],
             ['lastReportDateOf', 10000],
+            ['releaseDateOf', null],
+            ['releaseDateOf', 5],
+            ['releaseDateOf', {}],
+            ['releaseDateOf', '0000-01-01'], //週六: 該週週五在0000年之前; 假日集合不得含''(否則順延迴圈永不終止)
+            ['releaseDateOf', '0000-01-02'], //週日: 該週週五0000-01-07
         ])
-        assert.deepStrictEqual(out, [{ v: '' }, { v: '' }, { v: '' }, { v: '' }, { v: '' }, { v: '' }])
+        assert.deepStrictEqual(out, [{ v: '' }, { v: '' }, { v: '' }, { v: '' }, { v: '' }, { v: '' }, { v: '' }, { v: '' }, { v: '' }, { v: '' }, { v: '0000-01-07' }])
     })
 
     it('L16 報告日之下限: 1900年以前視為不合格之值(含0000~0099年), 1900~1985年者為早於1986-01-01', function() {
@@ -323,6 +349,79 @@ describe('unit-release', function() {
         }
         assert.strictEqual(getRelease('1986-01-01').releaseDate, '1986-01-06') //下限當日(含); 當週之元旦(週三)使公布順延至週一
         assert.strictEqual(getRelease('1986-01-07').releaseDate, '1986-01-10')
+    })
+
+    it('L17 美東時鐘之界外與地方平時: 年份0000~0099不對映為19xx; 1883-11-18以前依紐約之地方平時(UTC-4:56:02); ms不是時刻者拋固定訊息', function() {
+        assert.strictEqual(etClock.dayOf(Date.parse('0000-06-01T12:00:00Z')), '0000-06-01')
+        assert.strictEqual(etClock.dayOf(Date.parse('0050-06-01T12:00:00Z')), '0050-06-01')
+        assert.strictEqual(new Date(etClock.midnightOf('1800-01-01')).toISOString(), '1800-01-01T04:56:02.000Z')
+        assert.strictEqual(etClock.dayOf(Date.parse('1800-01-01T04:56:01Z')), '1799-12-31')
+        assert.strictEqual(etClock.dayOf(Date.parse('1800-01-01T04:56:02Z')), '1800-01-01')
+        //只收數字: 數字字串(wsemi視為毫秒)、日期字串、Date物件皆不收
+        for (let b of [NaN, Infinity, 8.64e15 + 1, undefined, null, '2026-03-08T05:00:00Z', '2026', '0', new Date(0)]) {
+            assert.throws(() => etClock.dayOf(b), /^Error: can not get the date of America\/New_York$/, String(b))
+        }
+    })
+
+    it('L18 執行環境缺美東之時區資料(Intl拒收America/New_York)者拋固定訊息, 不回傳錯誤之時刻或日期', function() {
+        //子行程內令Intl.DateTimeFormat對America/New_York拋錯(須在匯入受測模組之前; wsemi依時區名快取格式器)
+        let out = runChild(`
+            let Orig = Intl.DateTimeFormat
+            Intl.DateTimeFormat = function(locale, opt) { if (opt && opt.timeZone === 'America/New_York') { throw new RangeError('stub') } return new Orig(locale, opt) }
+            let r = await import(${JSON.stringify(SRC_RELEASE)})
+            let { etClock } = await import(${JSON.stringify(SRC_CLOCK)})
+            let call = (f) => { try { return { v: f() } } catch (e) { return { err: e.message } } }
+            console.log(JSON.stringify([
+                call(() => r.getRelease('2026-11-24')),
+                call(() => r.yearReleaseEndMs(2026)),
+                call(() => etClock.midnightOf('2026-03-08')),
+                call(() => etClock.dayOf(0)),
+                call(() => Number.isNaN(etClock.midnightOf('2026-02-30'))),
+            ]))
+        `)
+        let off = { err: 'can not get the offset of America/New_York' }
+        assert.deepStrictEqual(out, [off, off, off, { err: 'can not get the date of America/New_York' }, { v: true }]) //無效之日期仍為NaN
+    })
+
+    it('L19 結果不依執行環境之時區(子行程之env.TZ): 公布日與公布時刻、假日、某年最後一份報告、美東之日期與00:00', function() {
+        this.timeout(120000)
+        //[時區, 該時區2026-01-15之getTimezoneOffset(分), 用以斷言TZ已生效]
+        //Pacific/Apia: 2011-12-30整日不存在於該時區, 經本機時間計星期者於此失準
+        let zones = [['UTC', 0], ['Asia/Taipei', -480], ['America/Los_Angeles', 480], ['Pacific/Kiritimati', -840], ['Pacific/Pago_Pago', 660], ['Asia/Kathmandu', -345], ['Australia/Lord_Howe', -660], ['America/Santiago', 180], ['Pacific/Apia', -780]]
+        let code = `
+            let r = await import(${JSON.stringify(SRC_RELEASE)})
+            let { etClock } = await import(${JSON.stringify(SRC_CLOCK)})
+            let off = new Date(Date.UTC(2026, 0, 15, 12)).getTimezoneOffset()
+            let reports = ['2026-01-06', '2026-03-03', '2026-03-10', '2026-06-16', '2026-07-14', '2026-10-27', '2026-11-03', '2026-11-24', '2025-12-30', '2021-12-28']
+            console.log(JSON.stringify({
+                off,
+                release: reports.map((d) => r.getRelease(d)),
+                holidays: [2021, 2022, 2026].map((y) => [...r.holidaysOfYear(y)].sort()),
+                skipped: ['2011-12-29', '2011-12-30'].map((d) => r.releaseDateOf(d)),
+                last: [2018, 2025, 2026].map((y) => r.lastReportDateOf(y)),
+                yearEnd: [2024, 2025].map((y) => r.yearReleaseEndMs(y)),
+                day: ['2026-03-08T04:59:59Z', '2026-03-08T05:00:00Z', '2026-07-01T03:59:59Z', '2026-07-01T04:00:00Z', '2026-12-31T23:59:59Z'].map((s) => etClock.dayOf(Date.parse(s))),
+                midnight: ['2026-03-08', '2026-03-09', '2026-11-01', '2026-11-02'].map((d) => etClock.midnightOf(d)),
+            }))
+        `
+        let results = zones.map(([tz, off]) => {
+            let out = runChild(code, { TZ: tz })
+            assert.strictEqual(out.off, off, `TZ未生效: ${tz}`)
+            delete out.off
+            return [tz, out]
+        })
+        let base = results[0][1]
+        //UTC子行程之值依規格(同L6、L10、L11)
+        assert.deepStrictEqual(base.release[1], { releaseDate: '2026-03-06', releaseAt: '2026-03-06T20:30:00.000Z' })
+        assert.deepStrictEqual(base.release[2], { releaseDate: '2026-03-13', releaseAt: '2026-03-13T19:30:00.000Z' })
+        assert.deepStrictEqual(base.skipped, ['2011-12-30', '2011-12-30'])
+        assert.deepStrictEqual(base.last, ['2018-12-24', '2025-12-30', '2026-12-29'])
+        assert.strictEqual(new Date(base.yearEnd[1]).toISOString(), '2026-01-05T20:30:00.000Z')
+        assert.deepStrictEqual(base.day, ['2026-03-07', '2026-03-08', '2026-06-30', '2026-07-01', '2026-12-31'])
+        assert.deepStrictEqual(base.midnight.map((m) => new Date(m).toISOString()), ['2026-03-08T05:00:00.000Z', '2026-03-09T04:00:00.000Z', '2026-11-01T04:00:00.000Z', '2026-11-02T05:00:00.000Z'])
+        for (let [tz, out] of results) {
+            assert.deepStrictEqual(out, base, tz)
+        }
     })
 
 })

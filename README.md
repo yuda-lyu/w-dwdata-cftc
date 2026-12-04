@@ -198,6 +198,17 @@ CME 之比特幣與以太幣期貨、E-mini 標普 500、E-mini 那斯達克 100
 - 只收 TFF 兩個資料集(Legacy 與 Disaggregated 之欄位不同,未收)。
 - 對公開端點之連網核對不在 `npm test` 內;請執行 `node test/tools/liveNetwork.mjs [download|save|markets|byName|paged|combined|rename] [--no-retry]`(以套件根為工作目錄)。
 
+## Breaking changes
+
+下一版(1.0.4 之後,尚未發布):星期與美東時鐘改用 `wsemi`(需 `^1.9.98`)。六個公開函數之回傳不變(與 1.0.4 以 1986-01-01 ~ 9999-12-31 逐日對拍,`getRelease` 之回傳與錯誤訊息無差異)。唯一之公開差異:執行環境缺美東時區資料(官方發行版之 Node 皆含)時,`getRelease` 與未給 `dateEnd` 之 `downloadCot` 由 `Intl` 之 `RangeError` 改拋固定訊息 `can not get the offset of America/New_York`、`can not get the date of America/New_York`。
+
+只深層匯入內部模組(`w-dwdata-cftc/src/...`,非公開介面)者另受影響:
+
+- `src/dates.mjs` 不再匯出 `toMs`、`fromMs`、`weekday`(改用 `wsemi` 之 `getDayOfWeek` 等);`src/etClock.mjs` 不再匯出 `etOffsetAt`,改匯出 `etMsOf(t)`(美東牆鐘時間之毫秒)。
+- `src/release.mjs`:`releaseDateOf` 遇 `null`、數字、物件等非字串回 `''`(原拋 `TypeError`);`isBusinessDay` 遇不是存在之日者為 `false`,`isHoliday` 遇年份部分非數字之字串為 `false`(原拋 `RangeError`);西曆 0 ~ 99 年之假日、最後一份報告與公布日改依正確之星期(原以 19xx 年推算),`releaseDateOf('0000-01-01')` 回 `''`(該週週五在 0000 年之前)。
+- `etClock.dayOf(ms)` 只收數字:其他型別、不是時刻之值或年份超出 0000 ~ 9999 者拋 `can not get the date of America/New_York`(原拋 `RangeError`、回非標準寫法之字串,字串與 `null` 原會被解讀為時刻),西曆 0 ~ 99 年回四位年份;`etClock.midnightOf(day)` 於 1883-11-18(含)以前依紐約之地方平時回傳毫秒(原拋錯)。
+- `src/cotAdapter.mjs` 之 `withRelease`:列之 `date` 不是存在之日者一律拋錯(原視進位後之星期而拋錯或給 `null`;經本套件之下載、存檔與讀取者不受影響,其列已先檢核)。
+
 ## Test
 
 ```alias
@@ -208,7 +219,7 @@ npm test
 
 | 檔 | 案數 | 內容 |
 |---|---|---|
-| `unit-release` | 16 | 公布日之估算(2026 年公布日程 52 個公布日、聯邦假日、220 週實際上傳時刻之核對、依規則逐日推算之參考解、跨年與閏年之邊界、9999 年末與無效輸入、1900 與 1986 年之下限)、某年最後一份報告、美東時鐘 |
+| `unit-release` | 19 | 公布日之估算(2026 年公布日程 52 個公布日、聯邦假日、220 週實際上傳時刻之核對、依規則逐日推算之參考解、跨年與閏年之邊界、9999 年末與無效輸入、1900 與 1986 年之下限)、某年最後一份報告、美東時鐘(界外、缺時區資料、不依執行環境之時區) |
 | `unit-datasets` | 14 | 資料集、90 欄之對應、真實列之解析、本體之往返與檢核、市場之指定、代號之資料夾名 |
 | `unit-adapter` | 7 | 鉤子之契約(w-dwdata-source 之 `checkAdapterContract`)、年鍵、開放中之年(含已存之取得時刻)、空回應之分類、各年列數之列舉、相鄰之年一請求與其取得時刻、計數缺值、逐列不合之請求序號 |
 | `api-save` | 22 | 首存、續存、G1 補回、G2 空回應、不合格之舊檔不覆寫、G3 單年失敗不停、G13 不刪舊列、H1 不完整不當成功、分頁、代號不存在、重取、`+` 代號與 `tffCombined`、並行、同步、真實回應之往返、界線之後之確認重取(注入之牆鐘) |

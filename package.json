@@ -1,10 +1,10 @@
 {
   "name": "w-dwdata-cftc",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "main": "dist/w-dwdata-cftc.umd.js",
   "dependencies": {
-    "w-dwdata-source": "^1.0.4",
-    "wsemi": "^1.9.97"
+    "w-dwdata-source": "^1.0.5",
+    "wsemi": "^1.9.98"
   },
   "devDependencies": {
     "w-package-tools": "^1.1.34"

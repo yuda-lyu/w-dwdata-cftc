@@ -1,7 +1,8 @@
 import addDay from 'wsemi/src/addDay.mjs'
-import getMonthLastDay from 'wsemi/src/getMonthLastDay.mjs'
-import { isDate, toMs, fromMs, weekday, yearOf } from './dates.mjs'
-import { etOffsetAt } from './etClock.mjs'
+import getDayOfWeek from 'wsemi/src/getDayOfWeek.mjs'
+import getMonthNthDayOfWeek from 'wsemi/src/getMonthNthDayOfWeek.mjs'
+import { isDate, yearOf } from './dates.mjs'
+import { etMsOf } from './etClock.mjs'
 
 
 //公布日之估算(內部使用; 單一擁有者): 持倉報告(Commitments of Traders)之報告日(部位之日, 通常為週二; 遇週二為聯邦假日則為週一, 實測亦有少數週三)與公布日之關係
@@ -15,28 +16,17 @@ let MIN_DATE = '1986-01-01'
 //UNPUBLISHABLE_FRIDAY, 公布日不可表示之週之週五: 西曆10000年元旦為週六, 其放假日為本日, 使該週之公布順延至10000-01-03, 超出0000~9999年
 let UNPUBLISHABLE_FRIDAY = '9999-12-31'
 
-//RELEASE_HOUR、RELEASE_MINUTE, 公布之美東時間
-let RELEASE_HOUR = 15
-let RELEASE_MINUTE = 30
+//RELEASE_TIME, 公布之美東時間
+let RELEASE_TIME = '15:30:00'
 
 
-//nthWeekday, 某年某月(1~12)第n個(1起)星期dow(0為週日)之日期
-let nthWeekday = (y, m, dow, n) => {
-    let first = new Date(Date.UTC(y, m - 1, 1)).getUTCDay()
-    let day = 1 + ((dow - first + 7) % 7) + (n - 1) * 7
-    return fromMs(Date.UTC(y, m - 1, day))
-}
-
-//lastWeekday, 某年某月(1~12)最後一個星期dow(0為週日)之日期: 自該月末日(wsemi之getMonthLastDay)回推
-let lastWeekday = (y, m, dow) => {
-    let last = getMonthLastDay(`${String(y).padStart(4, '0')}-${String(m).padStart(2, '0')}`)
-    return addDay(last, -((weekday(last) - dow + 7) % 7))
-}
+//monthOf, 某年某月(1~12)之月時間字串'YYYY-MM'
+let monthOf = (y, m) => `${String(y).padStart(4, '0')}-${String(m).padStart(2, '0')}`
 
 //observed, 固定日期之假日(月, 日)遇週六移至前一日(週五)、遇週日移至次日(週一)
 let observed = (y, m, d) => {
-    let s = fromMs(Date.UTC(y, m - 1, d))
-    let w = weekday(s)
+    let s = `${monthOf(y, m)}-${String(d).padStart(2, '0')}`
+    let w = getDayOfWeek(s)
     if (w === 6) {
         return addDay(s, -1)
     }
@@ -61,28 +51,30 @@ let holidaysOfYear = (y) => {
     if (holidayCache.has(y)) {
         return holidayCache.get(y)
     }
+    //getMonthNthDayOfWeek(月, 第幾個, 星期): 第幾個之-1為最後一個, 星期0為週日、1為週一、4為週四
     let s = new Set()
     s.add(observed(y, 1, 1))
-    s.add(nthWeekday(y, 1, 1, 3))
-    s.add(nthWeekday(y, 2, 1, 3))
-    s.add(lastWeekday(y, 5, 1))
+    s.add(getMonthNthDayOfWeek(monthOf(y, 1), 3, 1))
+    s.add(getMonthNthDayOfWeek(monthOf(y, 2), 3, 1))
+    s.add(getMonthNthDayOfWeek(monthOf(y, 5), -1, 1))
     if (y >= 2021) {
         s.add(observed(y, 6, 19))
     }
     s.add(observed(y, 7, 4))
-    s.add(nthWeekday(y, 9, 1, 1))
-    s.add(nthWeekday(y, 10, 1, 2))
+    s.add(getMonthNthDayOfWeek(monthOf(y, 9), 1, 1))
+    s.add(getMonthNthDayOfWeek(monthOf(y, 10), 2, 1))
     s.add(observed(y, 11, 11))
-    s.add(nthWeekday(y, 11, 4, 4))
+    s.add(getMonthNthDayOfWeek(monthOf(y, 11), 4, 4))
     s.add(observed(y, 12, 25))
     //明年元旦遇週六, 放假日為本年12月31日
     let ny = observed(y + 1, 1, 1)
     if (yearOf(ny) === y) {
         s.add(ny)
     }
-    //本年元旦遇週六, 放假日在前一年(observed已回傳前一年之12月31日): 不屬本年之集合
+    //本年元旦遇週六, 放假日在前一年(observed已回傳前一年之12月31日; 超出0000年者為''): 不屬本年之集合
+    //''亦須剔除: 留在0000年之集合會使isHoliday('')為真
     for (let d of [...s]) {
-        if (yearOf(d) !== y) {
+        if (d === '' || yearOf(d) !== y) {
             s.delete(d)
         }
     }
@@ -93,9 +85,9 @@ let holidaysOfYear = (y) => {
 //isHoliday, 是否為美國聯邦假日(放假日)
 let isHoliday = (d) => holidaysOfYear(yearOf(d)).has(d)
 
-//isBusinessDay, 是否為營業日(週一至週五且非聯邦假日)
+//isBusinessDay, 是否為營業日(週一至週五且非聯邦假日); d不是存在之日者(getDayOfWeek為null)為false
 let isBusinessDay = (d) => {
-    let w = weekday(d)
+    let w = getDayOfWeek(d)
     return w >= 1 && w <= 5 && !isHoliday(d)
 }
 
@@ -105,12 +97,16 @@ let isBusinessDay = (d) => {
  *
  * @function releaseDateOf
  * @param {String} date - 報告日'YYYY-MM-DD'(須為週一至週五，且為1986-01-01以後)
- * @returns {String} 回傳公布日'YYYY-MM-DD'；date為不存在或非標準寫法之字串、或公布日超出西曆9999年(date所在週之週五為9999-12-31)時回傳''
+ * @returns {String} 回傳公布日'YYYY-MM-DD'；date不是存在且標準寫法之日期字串、或公布日超出西曆9999年(date所在週之週五為9999-12-31)時回傳''
  */
 let releaseDateOf = (date) => {
-    let w = weekday(date)
+    let w = getDayOfWeek(date)
+    if (w === null) {
+        return ''
+    }
     let friday = addDay(date, 5 - w)
-    if (friday === UNPUBLISHABLE_FRIDAY) {
+    //''為週五超出0000~9999(僅'0000-01-01'): 不進順延迴圈
+    if (friday === '' || friday === UNPUBLISHABLE_FRIDAY) {
         return ''
     }
     let tuesday = addDay(date, 2 - w)
@@ -132,9 +128,6 @@ let releaseDateOf = (date) => {
 }
 
 
-//etOffsetMinutes, 某日(美東日期)正午時美東與UTC之差(分鐘, 如-300為UTC-5; 以Intl之America/New_York判定日光節約, 15:30不會落在轉換時刻)
-let etOffsetMinutes = (d) => etOffsetAt(toMs(d) + 12 * 3600 * 1000)
-
 /**
  * 估算報告日之公布時刻(內部使用)：公布日(releaseDateOf)之美東時間15:30，以UTC之ISO字串表示。
  *
@@ -149,7 +142,7 @@ let getRelease = (date) => {
     if (date < MIN_DATE) {
         throw new Error(`invalid date: must be ${MIN_DATE} or later`)
     }
-    let w = weekday(date)
+    let w = getDayOfWeek(date)
     if (w === 0 || w === 6) {
         throw new Error('invalid date: must be a weekday (Monday to Friday)')
     }
@@ -157,7 +150,8 @@ let getRelease = (date) => {
     if (releaseDate === '') {
         throw new Error('invalid date: must be 9999-12-24 or earlier')
     }
-    let at = toMs(releaseDate) + (RELEASE_HOUR * 60 + RELEASE_MINUTE - etOffsetMinutes(releaseDate)) * 60000
+    //15:30不會落在日光節約之轉換時刻(凌晨2點)
+    let at = etMsOf(`${releaseDate}T${RELEASE_TIME}`)
     return { releaseDate, releaseAt: new Date(at).toISOString() }
 }
 
@@ -170,7 +164,7 @@ let getRelease = (date) => {
  * @returns {String} 回傳'YYYY-MM-DD'
  */
 let lastReportDateOf = (y) => {
-    let d = lastWeekday(y, 12, 2)
+    let d = getMonthNthDayOfWeek(monthOf(y, 12), -1, 2)
     if (isHoliday(d)) {
         d = addDay(d, -1)
     }

@@ -1,34 +1,28 @@
 import isday from 'wsemi/src/isday.mjs'
+import date2dayTZ from 'wsemi/src/date2dayTZ.mjs'
+import time2msTZ from 'wsemi/src/time2msTZ.mjs'
 
 
-//美東時間之時鐘(內部使用; 單一擁有者): CFTC之報告日、公布日與公布時刻皆依美東時間(America/New_York, 含日光節約); 以Node內建之Intl判定時差(須含完整ICU, 官方發行版皆有)
+//美東時間之時鐘(內部使用; 單一擁有者): CFTC之報告日、公布日與公布時刻皆依美東時間(America/New_York, 含日光節約); 時刻與牆鐘之換算一律用wsemi(date2dayTZ、time2msTZ, 內建Intl之時區資料, 不依執行環境之時區; 須含完整ICU, 官方發行版皆有)
 
 
-//dtfOffset, 時差之格式器('GMT-05:00'形)
-let dtfOffset = null
-
-//dtfDay, 日期之格式器(en-CA為'YYYY-MM-DD')
-let dtfDay = null
+//ET_ZONE, 美東之IANA時區
+let ET_ZONE = 'America/New_York'
 
 
 /**
- * 某時刻於美東之時差(分鐘，如-300為UTC-5、-240為UTC-4；內部使用)。
+ * 美東牆鐘時間之時刻(毫秒；內部使用)。
  *
- * @function etOffsetAt
- * @param {Number} ms - 時刻(毫秒)
- * @returns {Number} 回傳時差分鐘數；無法取得時拋錯(Node缺ICU之時區資料)
+ * @function etMsOf
+ * @param {String} t - 美東牆鐘時間'YYYY-MM-DD'(視為00:00:00)或'YYYY-MM-DDTHH:mm:ss'
+ * @returns {Number} 回傳毫秒；無法取得時拋錯(Node缺ICU之時區資料，或t不是牆鐘時間)
  */
-let etOffsetAt = (ms) => {
-    if (dtfOffset === null) {
-        dtfOffset = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', timeZoneName: 'longOffset' })
+let etMsOf = (t) => {
+    let ms = time2msTZ(t, ET_ZONE)
+    if (ms === null) {
+        throw new Error(`can not get the offset of ${ET_ZONE}`)
     }
-    let parts = dtfOffset.formatToParts(new Date(ms))
-    let p = parts.find((x) => x.type === 'timeZoneName')
-    let m = p ? /^GMT([+-])(\d{2}):(\d{2})$/.exec(p.value) : null
-    if (m === null) {
-        throw new Error('can not get the offset of America/New_York')
-    }
-    return (m[1] === '-' ? -1 : 1) * (Number(m[2]) * 60 + Number(m[3]))
+    return ms
 }
 
 
@@ -37,38 +31,26 @@ let etOffsetAt = (ms) => {
  *
  * @function etDayOf
  * @param {Number} ms - 時刻(毫秒)
- * @returns {String} 回傳'YYYY-MM-DD'
+ * @returns {String} 回傳'YYYY-MM-DD'；無法取得時拋錯(ms不是數字或不是時刻、年份超出0000~9999，或Node缺ICU之時區資料)
  */
 let etDayOf = (ms) => {
-    if (dtfDay === null) {
-        dtfDay = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit' })
+    //只收數字: date2dayTZ另收數字字串(視為毫秒)與Date, 字串如'2026'會靜默得到1969年之日期
+    let day = typeof ms === 'number' ? date2dayTZ(ms, ET_ZONE) : ''
+    if (day === '') {
+        throw new Error(`can not get the date of ${ET_ZONE}`)
     }
-    let ps = dtfDay.formatToParts(new Date(ms))
-    let g = (t) => ps.find((x) => x.type === t).value
-    return `${g('year')}-${g('month')}-${g('day')}`
+    return day
 }
 
 
 /**
- * 美東某日00:00之時刻(毫秒；內部使用)：日光節約之轉換在凌晨2點，00:00之時差取該時刻之時差(候選-240與-300中使該時刻恰為該日00:00者)。
+ * 美東某日00:00之時刻(毫秒；內部使用)：日光節約之轉換在凌晨2點，轉換日之00:00取轉換前之時差。
  *
  * @function etMidnightOf
  * @param {String} day - 'YYYY-MM-DD'
  * @returns {Number} 回傳毫秒；day非有效日期時為NaN
  */
-let etMidnightOf = (day) => {
-    if (!isday(day)) {
-        return NaN
-    }
-    let base = Date.parse(`${day}T00:00:00Z`)
-    for (let off of [-300, -240]) {
-        let t = base - off * 60000
-        if (etOffsetAt(t) === off) {
-            return t
-        }
-    }
-    return NaN
-}
+let etMidnightOf = (day) => (isday(day) ? etMsOf(day) : NaN)
 
 
 //etClock, 供w-dwdata-source之鉤子(clock: { dayOf, midnightOf })
@@ -78,5 +60,5 @@ let etClock = Object.freeze({
 })
 
 
-export { etOffsetAt, etDayOf, etMidnightOf, etClock }
+export { etMsOf, etDayOf, etMidnightOf, etClock }
 export default etClock

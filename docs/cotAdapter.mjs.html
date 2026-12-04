@@ -29,7 +29,7 @@
 <nav >
     
     
-    <h2><a href="index.html">Home</a></h2><h3>Global</h3><ul><li><a href="global.html#WDwdataCftc">WDwdataCftc</a></li><li><a href="global.html#buildUrl">buildUrl</a></li><li><a href="global.html#checkCode">checkCode</a></li><li><a href="global.html#checkDates">checkDates</a></li><li><a href="global.html#checkFdData">checkFdData</a></li><li><a href="global.html#classifyMarkets">classifyMarkets</a></li><li><a href="global.html#classifyRows">classifyRows</a></li><li><a href="global.html#classifyStatus">classifyStatus</a></li><li><a href="global.html#classifyYears">classifyYears</a></li><li><a href="global.html#downloadCot">downloadCot</a></li><li><a href="global.html#etDayOf">etDayOf</a></li><li><a href="global.html#etMidnightOf">etMidnightOf</a></li><li><a href="global.html#etOffsetAt">etOffsetAt</a></li><li><a href="global.html#folderOfCode">folderOfCode</a></li><li><a href="global.html#getRelease">getRelease</a></li><li><a href="global.html#holidaysOfYear">holidaysOfYear</a></li><li><a href="global.html#lastReportDateOf">lastReportDateOf</a></li><li><a href="global.html#listMarkets">listMarkets</a></li><li><a href="global.html#makeCotAdapter">makeCotAdapter</a></li><li><a href="global.html#marketsQuery">marketsQuery</a></li><li><a href="global.html#parseBody">parseBody</a></li><li><a href="global.html#parseMarket">parseMarket</a></li><li><a href="global.html#pickRaw">pickRaw</a></li><li><a href="global.html#rawToRow">rawToRow</a></li><li><a href="global.html#readCot">readCot</a></li><li><a href="global.html#readDataset">readDataset</a></li><li><a href="global.html#readLike">readLike</a></li><li><a href="global.html#readLimit">readLimit</a></li><li><a href="global.html#readNetSettings">readNetSettings</a></li><li><a href="global.html#readReadSettings">readReadSettings</a></li><li><a href="global.html#readSaveSettings">readSaveSettings</a></li><li><a href="global.html#releaseDateOf">releaseDateOf</a></li><li><a href="global.html#rowsQuery">rowsQuery</a></li><li><a href="global.html#saveCot">saveCot</a></li><li><a href="global.html#serRaws">serRaws</a></li><li><a href="global.html#syncCot">syncCot</a></li><li><a href="global.html#yearReleaseEndMs">yearReleaseEndMs</a></li><li><a href="global.html#yearsQuery">yearsQuery</a></li></ul>
+    <h2><a href="index.html">Home</a></h2><h3>Global</h3><ul><li><a href="global.html#WDwdataCftc">WDwdataCftc</a></li><li><a href="global.html#buildUrl">buildUrl</a></li><li><a href="global.html#checkCode">checkCode</a></li><li><a href="global.html#checkDates">checkDates</a></li><li><a href="global.html#checkFdData">checkFdData</a></li><li><a href="global.html#classifyMarkets">classifyMarkets</a></li><li><a href="global.html#classifyRows">classifyRows</a></li><li><a href="global.html#classifyStatus">classifyStatus</a></li><li><a href="global.html#classifyYears">classifyYears</a></li><li><a href="global.html#downloadCot">downloadCot</a></li><li><a href="global.html#etDayOf">etDayOf</a></li><li><a href="global.html#etMidnightOf">etMidnightOf</a></li><li><a href="global.html#etMsOf">etMsOf</a></li><li><a href="global.html#folderOfCode">folderOfCode</a></li><li><a href="global.html#getRelease">getRelease</a></li><li><a href="global.html#holidaysOfYear">holidaysOfYear</a></li><li><a href="global.html#lastReportDateOf">lastReportDateOf</a></li><li><a href="global.html#listMarkets">listMarkets</a></li><li><a href="global.html#makeCotAdapter">makeCotAdapter</a></li><li><a href="global.html#marketsQuery">marketsQuery</a></li><li><a href="global.html#parseBody">parseBody</a></li><li><a href="global.html#parseMarket">parseMarket</a></li><li><a href="global.html#pickRaw">pickRaw</a></li><li><a href="global.html#rawToRow">rawToRow</a></li><li><a href="global.html#readCot">readCot</a></li><li><a href="global.html#readDataset">readDataset</a></li><li><a href="global.html#readLike">readLike</a></li><li><a href="global.html#readLimit">readLimit</a></li><li><a href="global.html#readNetSettings">readNetSettings</a></li><li><a href="global.html#readReadSettings">readReadSettings</a></li><li><a href="global.html#readSaveSettings">readSaveSettings</a></li><li><a href="global.html#releaseDateOf">releaseDateOf</a></li><li><a href="global.html#rowsQuery">rowsQuery</a></li><li><a href="global.html#saveCot">saveCot</a></li><li><a href="global.html#serRaws">serRaws</a></li><li><a href="global.html#syncCot">syncCot</a></li><li><a href="global.html#yearReleaseEndMs">yearReleaseEndMs</a></li><li><a href="global.html#yearsQuery">yearsQuery</a></li></ul>
     
 </nav>
 
@@ -45,12 +45,12 @@
     
     <section>
         <article>
-            <pre class="prettyprint source linenums"><code>import { defineAdapter } from 'w-dwdata-source/src/WDwdataSource.mjs'
+            <pre class="prettyprint source linenums"><code>import getDayOfWeek from 'wsemi/src/getDayOfWeek.mjs'
+import { defineAdapter } from 'w-dwdata-source/src/WDwdataSource.mjs'
 import { rawToRow, pickRaw, serRaws, parseBody, folderOfCode } from './datasets.mjs'
 import { buildUrl, yearsQuery, rowsQuery, classifyYears, classifyRows, classifyStatus } from './query.mjs'
 import { getRelease, yearReleaseEndMs, MIN_DATE } from './release.mjs'
 import { etClock } from './etClock.mjs'
-import { weekday } from './dates.mjs'
 
 
 //持倉報告之來源轉接(內部使用; 單一擁有者): 以w-dwdata-source之鉤子接入其單位迴圈——單位為報告日之年('YYYY'), 提交為merge(以報告日為穩定鍵合併, 舊鍵保留), 本體為該年各列之來源原值(pickRaw)之JSON陣列
@@ -74,8 +74,9 @@ let MIN_YEAR = Number(MIN_DATE.slice(0, 4))
 
 //withRelease, 列加上公布日之估算(releaseDate、releaseAt; 見release.mjs): 報告日為週六、週日(來源未見)者為null(1986年以前之年非單位鍵, 不會到此); 其他錯誤(如Node缺時區資料)不吞, 交由底層以固定訊息回報
 let withRelease = (row) => {
-    let w = weekday(row.date)
-    let rel = w >= 1 &amp;&amp; w &lt;= 5 ? getRelease(row.date) : { releaseDate: null, releaseAt: null }
+    let w = getDayOfWeek(row.date)
+    //只有週六、週日給null; 不是存在之日者(w為null)交由getRelease拋錯, 不當成週末
+    let rel = w === 0 || w === 6 ? { releaseDate: null, releaseAt: null } : getRelease(row.date)
     return { ...row, releaseDate: rel.releaseDate, releaseAt: rel.releaseAt }
 }
 
@@ -306,7 +307,7 @@ export default makeCotAdapter
 <br class="clear">
 
 <footer>
-    Documentation generated by <a href="https://github.com/jsdoc3/jsdoc">JSDoc 4.0.5</a> on Thu Dec 03 2026 21:39:43 GMT+0800 (台北標準時間) using the <a href="https://github.com/clenemt/docdash">docdash</a> theme.
+    Documentation generated by <a href="https://github.com/jsdoc3/jsdoc">JSDoc 4.0.5</a> on Fri Dec 04 2026 08:59:18 GMT+0800 (台北標準時間) using the <a href="https://github.com/clenemt/docdash">docdash</a> theme.
 </footer>
 
 <script>prettyPrint();</script>

@@ -1,9 +1,9 @@
+import getDayOfWeek from 'wsemi/src/getDayOfWeek.mjs'
 import { defineAdapter } from 'w-dwdata-source/src/WDwdataSource.mjs'
 import { rawToRow, pickRaw, serRaws, parseBody, folderOfCode } from './datasets.mjs'
 import { buildUrl, yearsQuery, rowsQuery, classifyYears, classifyRows, classifyStatus } from './query.mjs'
 import { getRelease, yearReleaseEndMs, MIN_DATE } from './release.mjs'
 import { etClock } from './etClock.mjs'
-import { weekday } from './dates.mjs'
 
 
 //持倉報告之來源轉接(內部使用; 單一擁有者): 以w-dwdata-source之鉤子接入其單位迴圈——單位為報告日之年('YYYY'), 提交為merge(以報告日為穩定鍵合併, 舊鍵保留), 本體為該年各列之來源原值(pickRaw)之JSON陣列
@@ -27,8 +27,9 @@ let MIN_YEAR = Number(MIN_DATE.slice(0, 4))
 
 //withRelease, 列加上公布日之估算(releaseDate、releaseAt; 見release.mjs): 報告日為週六、週日(來源未見)者為null(1986年以前之年非單位鍵, 不會到此); 其他錯誤(如Node缺時區資料)不吞, 交由底層以固定訊息回報
 let withRelease = (row) => {
-    let w = weekday(row.date)
-    let rel = w >= 1 && w <= 5 ? getRelease(row.date) : { releaseDate: null, releaseAt: null }
+    let w = getDayOfWeek(row.date)
+    //只有週六、週日給null; 不是存在之日者(w為null)交由getRelease拋錯, 不當成週末
+    let rel = w === 0 || w === 6 ? { releaseDate: null, releaseAt: null } : getRelease(row.date)
     return { ...row, releaseDate: rel.releaseDate, releaseAt: rel.releaseAt }
 }
 
