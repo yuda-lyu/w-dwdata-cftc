@@ -1,13 +1,14 @@
 {
   "name": "w-dwdata-cftc",
-  "version": "1.0.8",
+  "version": "1.0.9",
+  "description": "CFTC交易人持倉報告(COT)之下載、落檔與續抓工具",
   "main": "dist/w-dwdata-cftc.umd.js",
   "dependencies": {
-    "w-dwdata-source": "^1.0.8",
-    "wsemi": "^1.9.106"
+    "w-dwdata-source": "^1.0.9",
+    "wsemi": "^1.9.107"
   },
   "devDependencies": {
-    "w-package-tools": "^1.1.36"
+    "w-package-tools": "^1.1.37"
   },
   "scripts": {
     "test": "mocha --parallel \"test/*.test.mjs\" --timeout 180000",
@@ -23,7 +24,18 @@
     "download",
     "data",
     "cftc",
-    "nodejs"
+    "nodejs",
+    "COT",
+    "commitments-of-traders",
+    "交易人持倉報告",
+    "持倉",
+    "未平倉量",
+    "open-interest",
+    "TFF",
+    "futures",
+    "期貨",
+    "CME",
+    "比特幣期貨"
   ],
   "author": "yuda-lyu(semisphere)",
   "license": "MIT"

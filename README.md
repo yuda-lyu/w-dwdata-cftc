@@ -8,8 +8,25 @@ A download tool for the Commitments of Traders (COT) reports of the CFTC.
 [![npm download](https://img.shields.io/npm/dm/w-dwdata-cftc.svg)](https://npmjs.org/package/w-dwdata-cftc) 
 [![jsdelivr download](https://img.shields.io/jsdelivr/npm/hm/w-dwdata-cftc.svg)](https://www.jsdelivr.com/package/npm/w-dwdata-cftc)
 
-## Documentation
-To view documentation or get support, visit [docs](https://yuda-lyu.github.io/w-dwdata-cftc/global.html).
+## 定位
+CFTC交易人持倉報告(COT)之下載、落檔與續抓工具
+
+## 何時用 / 不適用
+- 適用:下載金融期貨之交易人持倉(TFF 分類),例如芝商所比特幣與以太幣期貨(`downloadCot`;市場代號可由 `listMarkets` 查得).
+- 適用:把某市場之持倉報告以每年一個單位存檔並定時續抓(`saveCot`、`syncCot`、`readCot`).
+- 適用:回測須依公布日對位時,估算各報告日之公布日與公布時刻(`getRelease`;下載與讀取之各列亦帶 `releaseDate`、`releaseAt`).
+- 不適用:Legacy 與 Disaggregated 分類之報告;本套件只收 TFF 之兩個資料集.
+- 不適用:需要確切公布時刻之場合;公布日為依公布規則之估算,非預期之休館、停擺與補發無法估得.
+- 不適用:臺灣期貨交易所之期貨行情與法人交易,請用 `w-dwdata-twexch`.
+
+## API 一覽
+<!-- wpt:api:start files=WDwdataCftc.mjs -->
+
+| 名稱 | 參數 | 說明 |
+| --- | --- | --- |
+| WDwdataCftc |  | 建立美國商品期貨交易委員會(CFTC)「交易人持倉報告」(Commitments of Traders，COT)之下載、存檔、同步與讀取之函數：金融期貨之機構分類持倉(TFF：總未平倉，及交易商、資產管理機構、槓桿基金、其他申報者、未申報者之多單、空單、價差單，另含增減、占比、交易人數與集中度)，例如芝商所(CME)比特幣與以太幣期貨。 |
+
+<!-- wpt:api:end -->
 
 ## Installation
 
@@ -49,6 +66,45 @@ async function test() {
 
 }
 test()
+```
+
+## 用法
+以本機假伺服器代替來源(經 `opt.endpoint`),離線可跑;實際使用時不給 `endpoint`,即向 CFTC 之公開 API 請求(需連網).
+
+```alias
+import http from 'http'
+import WDwdataCftc from 'w-dwdata-cftc/src/WDwdataCftc.mjs'
+
+//假伺服器之一列(示意, 只給部分欄位)
+let row = {
+    id: '260707133741F',
+    report_date_as_yyyy_mm_dd: '2026-07-07T00:00:00.000',
+    cftc_contract_market_code: '133741',
+    market_and_exchange_names: 'BITCOIN - CHICAGO MERCANTILE EXCHANGE',
+    open_interest_all: '18832',
+    lev_money_positions_long: '4406',
+    lev_money_positions_short: '11123',
+}
+let srv = http.createServer((req, res) => {
+    let q = new URL(req.url, 'http://127.0.0.1').searchParams
+    let isCount = q.get('$select').startsWith('date_extract_y(') //套件先查各年之列數, 再查各列
+    res.end(JSON.stringify(isCount ? [{ y: '2026', n: '1' }] : [row]))
+})
+await new Promise((resolve) => srv.listen(0, '127.0.0.1', resolve))
+let endpoint = `http://127.0.0.1:${srv.address().port}/`
+
+let wdd = WDwdataCftc()
+
+//估算公布日(不連網)
+console.log(wdd.getRelease('2026-07-07'))
+// => { releaseDate: '2026-07-10', releaseAt: '2026-07-10T19:30:00.000Z' }
+
+//下載期間內之各列
+let rows = await wdd.downloadCot('133741', '2026-07-01', '2026-07-31', { endpoint })
+console.log(rows[0].date, rows[0].openInterest, rows[0].levMoneyLong, rows[0].levMoneyShort, rows[0].releaseDate)
+// => 2026-07-07 18832 4406 11123 2026-07-10
+
+srv.close()
 ```
 
 ## 報告日與公布日(回測必讀)
@@ -198,17 +254,6 @@ CME 之比特幣與以太幣期貨、E-mini 標普 500、E-mini 那斯達克 100
 - 只收 TFF 兩個資料集(Legacy 與 Disaggregated 之欄位不同,未收)。
 - 對公開端點之連網核對不在 `npm test` 內;請執行 `node test/tools/liveNetwork.mjs [download|save|markets|byName|paged|combined|rename] [--no-retry]`(以套件根為工作目錄)。
 
-## Breaking changes
-
-下一版(1.0.4 之後,尚未發布):星期與美東時鐘改用 `wsemi`(需 `^1.9.98`)。六個公開函數之回傳不變(與 1.0.4 以 1986-01-01 ~ 9999-12-31 逐日對拍,`getRelease` 之回傳與錯誤訊息無差異)。唯一之公開差異:執行環境缺美東時區資料(官方發行版之 Node 皆含)時,`getRelease` 與未給 `dateEnd` 之 `downloadCot` 由 `Intl` 之 `RangeError` 改拋固定訊息 `can not get the offset of America/New_York`、`can not get the date of America/New_York`。
-
-只深層匯入內部模組(`w-dwdata-cftc/src/...`,非公開介面)者另受影響:
-
-- `src/dates.mjs` 不再匯出 `toMs`、`fromMs`、`weekday`(改用 `wsemi` 之 `getDayOfWeek` 等);`src/etClock.mjs` 不再匯出 `etOffsetAt`,改匯出 `etMsOf(t)`(美東牆鐘時間之毫秒)。
-- `src/release.mjs`:`releaseDateOf` 遇 `null`、數字、物件等非字串回 `''`(原拋 `TypeError`);`isBusinessDay` 遇不是存在之日者為 `false`,`isHoliday` 遇年份部分非數字之字串為 `false`(原拋 `RangeError`);西曆 0 ~ 99 年之假日、最後一份報告與公布日改依正確之星期(原以 19xx 年推算),`releaseDateOf('0000-01-01')` 回 `''`(該週週五在 0000 年之前)。
-- `etClock.dayOf(ms)` 只收數字:其他型別、不是時刻之值或年份超出 0000 ~ 9999 者拋 `can not get the date of America/New_York`(原拋 `RangeError`、回非標準寫法之字串,字串與 `null` 原會被解讀為時刻),西曆 0 ~ 99 年回四位年份;`etClock.midnightOf(day)` 於 1883-11-18(含)以前依紐約之地方平時回傳毫秒(原拋錯)。
-- `src/cotAdapter.mjs` 之 `withRelease`:列之 `date` 不是存在之日者一律拋錯(原視進位後之星期而拋錯或給 `null`;經本套件之下載、存檔與讀取者不受影響,其列已先檢核)。
-
 ## Test
 
 ```alias
@@ -226,3 +271,17 @@ npm test
 | `api-download` | 14 | 請求之內容、資料集、市場名稱、起迄、無資料與市場不存在、分頁、overflow/duplicate/idConflict、5xx、400/404、形狀與逐列不合格、連線中斷、429 停抓、執行參數、進度紀錄 |
 | `api-entrances` | 9 | 各入口之參數檢測(先於連網與建夾、訊息不帶值)、opt 本身、嚴格鍵、只讀自有屬性、執行參數之預設與警告、`getRelease`、`timeGrace` 之預設與範圍 |
 | `api-markets` | 6 | 市場一覽之請求、`like`、回傳、無符合、不合格之回應、HTTP 之分類 |
+
+## Breaking changes
+
+下一版(1.0.4 之後,尚未發布):星期與美東時鐘改用 `wsemi`(需 `^1.9.98`)。六個公開函數之回傳不變(與 1.0.4 以 1986-01-01 ~ 9999-12-31 逐日對拍,`getRelease` 之回傳與錯誤訊息無差異)。唯一之公開差異:執行環境缺美東時區資料(官方發行版之 Node 皆含)時,`getRelease` 與未給 `dateEnd` 之 `downloadCot` 由 `Intl` 之 `RangeError` 改拋固定訊息 `can not get the offset of America/New_York`、`can not get the date of America/New_York`。
+
+只深層匯入內部模組(`w-dwdata-cftc/src/...`,非公開介面)者另受影響:
+
+- `src/dates.mjs` 不再匯出 `toMs`、`fromMs`、`weekday`(改用 `wsemi` 之 `getDayOfWeek` 等);`src/etClock.mjs` 不再匯出 `etOffsetAt`,改匯出 `etMsOf(t)`(美東牆鐘時間之毫秒)。
+- `src/release.mjs`:`releaseDateOf` 遇 `null`、數字、物件等非字串回 `''`(原拋 `TypeError`);`isBusinessDay` 遇不是存在之日者為 `false`,`isHoliday` 遇年份部分非數字之字串為 `false`(原拋 `RangeError`);西曆 0 ~ 99 年之假日、最後一份報告與公布日改依正確之星期(原以 19xx 年推算),`releaseDateOf('0000-01-01')` 回 `''`(該週週五在 0000 年之前)。
+- `etClock.dayOf(ms)` 只收數字:其他型別、不是時刻之值或年份超出 0000 ~ 9999 者拋 `can not get the date of America/New_York`(原拋 `RangeError`、回非標準寫法之字串,字串與 `null` 原會被解讀為時刻),西曆 0 ~ 99 年回四位年份;`etClock.midnightOf(day)` 於 1883-11-18(含)以前依紐約之地方平時回傳毫秒(原拋錯)。
+- `src/cotAdapter.mjs` 之 `withRelease`:列之 `date` 不是存在之日者一律拋錯(原視進位後之星期而拋錯或給 `null`;經本套件之下載、存檔與讀取者不受影響,其列已先檢核)。
+
+## Documentation
+To view documentation or get support, visit [docs](https://yuda-lyu.github.io/w-dwdata-cftc/global.html).
