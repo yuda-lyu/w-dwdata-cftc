@@ -1,13 +1,13 @@
 {
   "name": "w-dwdata-cftc",
-  "version": "1.0.7",
+  "version": "1.0.8",
   "main": "dist/w-dwdata-cftc.umd.js",
   "dependencies": {
-    "w-dwdata-source": "^1.0.7",
-    "wsemi": "^1.9.104"
+    "w-dwdata-source": "^1.0.8",
+    "wsemi": "^1.9.106"
   },
   "devDependencies": {
-    "w-package-tools": "^1.1.35"
+    "w-package-tools": "^1.1.36"
   },
   "scripts": {
     "test": "mocha --parallel \"test/*.test.mjs\" --timeout 180000",
