@@ -1,14 +1,14 @@
 {
   "name": "w-dwdata-cftc",
-  "version": "1.0.22",
+  "version": "1.0.23",
   "description": "CFTC交易人持倉報告(COT)之下載、落檔與續抓工具",
   "main": "dist/w-dwdata-cftc.umd.js",
   "dependencies": {
-    "w-dwdata-source": "^1.0.22",
-    "wsemi": "^1.9.128"
+    "w-dwdata-source": "^1.0.23",
+    "wsemi": "^1.9.129"
   },
   "devDependencies": {
-    "w-package-tools": "^1.1.43"
+    "w-package-tools": "^1.1.45"
   },
   "scripts": {
     "test": "mocha --parallel \"test/*.test.mjs\" --timeout 180000",
