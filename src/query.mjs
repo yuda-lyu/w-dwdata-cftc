@@ -105,6 +105,9 @@ let parseJson = (buf) => {
 //bad, 不合格之回應(重試; 用盡由底層停抓同鍵)
 let bad = (code) => ({ kind: 'invalidResponse', retry: true, code })
 
+//LIMIT_CODE, 市場一覽之筆數達到opt.limit者之分類代碼(kind為'badRequest')
+let LIMIT_CODE = 'limit'
+
 
 /**
  * 各年之列數之回應之分類(內部使用)：須為陣列且筆數小於limit(等於即可能被截斷)、各項之y為4位數之年且不重複、n為正整數字串；合格回傳 { kind: 'ok', result: Map(年 → 列數) }，否則'invalidResponse'(重試)。空陣列合格(市場不存在，由listUnits判定)。
@@ -153,7 +156,7 @@ let dayOfStamp = (v) => {
 
 
 /**
- * 市場一覽之回應之分類(內部使用)：須為陣列、筆數小於limit(等於即可能被截斷)、各項之代號為6個英數字或加號、市場名稱為非空字串、d0與d1為報告日、n為正整數字串；合格回傳 { kind: 'ok', result: [{ code, market, dateFrom, dateTo, n }] }，否則'invalidResponse'(重試)。
+ * 市場一覽之回應之分類(內部使用)：須為陣列、各項之代號為6個英數字或加號、市場名稱為非空字串、d0與d1為報告日、n為正整數字串，不合者為'invalidResponse'(重試)；各項皆合而筆數達到limit者(可能被截斷)為 { kind: 'badRequest', code: 'limit' }——limit為使用端所給，重試亦必相同，故只送一次、不停抓同主機；其餘回傳 { kind: 'ok', result: [{ code, market, dateFrom, dateTo, n }] }。
  *
  * @function classifyMarkets
  * @param {Integer} limit - 筆數上限
@@ -161,7 +164,7 @@ let dayOfStamp = (v) => {
  */
 let classifyMarkets = (limit) => (body) => {
     let j = parseJson(body)
-    if (!Array.isArray(j) || j.length >= limit) {
+    if (!Array.isArray(j)) {
         return bad('markets')
     }
     let out = []
@@ -173,6 +176,9 @@ let classifyMarkets = (limit) => (body) => {
             return bad('markets')
         }
         out.push({ code: x.cftc_contract_market_code.trim().toUpperCase(), market: x.market_and_exchange_names, dateFrom: d0, dateTo: d1, n: Number(x.n) })
+    }
+    if (j.length >= limit) {
+        return { kind: 'badRequest', code: LIMIT_CODE }
     }
     return { kind: 'ok', result: out }
 }
@@ -199,4 +205,4 @@ let classifyStatus = (status, headers, body) => {
 }
 
 
-export { sqlStr, buildUrl, yearsQuery, rowsQuery, LIKE_RE, marketsQuery, classifyYears, classifyRows, classifyMarkets, classifyStatus }
+export { sqlStr, buildUrl, yearsQuery, rowsQuery, LIKE_RE, LIMIT_CODE, marketsQuery, classifyYears, classifyRows, classifyMarkets, classifyStatus }

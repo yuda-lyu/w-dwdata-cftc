@@ -16,6 +16,7 @@ import WDwdataCftc from '../src/WDwdataCftc.mjs'
 
 let ROOT = path.resolve('test/_tmp/api-entrances')
 let SECRET = 'SECRET-VALUE-9'
+let FULL_SPACE = String.fromCharCode(0x3000) //全形空白
 let w = WDwdataCftc()
 
 
@@ -103,6 +104,48 @@ describe('api-entrances', function() {
         for (let f of [undefined, '', 5, `a${String.fromCharCode(0)}b`]) {
             await rejectsWith(() => w.readCot(f, 't', '133741'), /^invalid fdData: /, `read fdData ${JSON.stringify(f)}`)
         }
+        //只含空白之名稱(半形、全形)
+        for (let nm of ['  ', FULL_SPACE]) {
+            await rejectsWith(() => w.saveCot(nm, '133741', base()), /^invalid name: must be a non-blank string$/, `save name ${JSON.stringify(nm)}`)
+            await rejectsWith(() => w.readCot(ROOT, nm, '133741'), /^invalid name: must be a non-blank string$/, `read name ${JSON.stringify(nm)}`)
+        }
+    })
+
+    it('E10 資料根目錄為純空白(半形、全形)或含純空白之路徑段者: 存檔、同步、讀取皆於連網與建夾之前拒絕, 訊息指明該參數', async function() {
+        for (let f of ['  ', FULL_SPACE]) {
+            await rejectsWith(() => w.saveCot('t', '133741', { ...base(), fdData: f }), /^invalid opt\.fdData: must be a non-blank string$/, `save ${JSON.stringify(f)}`)
+            assert.throws(() => w.syncCot('t', '133741', { ...base(), fdData: f }), /^Error: invalid opt\.fdData: must be a non-blank string$/)
+            await rejectsWith(() => w.readCot(f, 't', '133741'), /^invalid fdData: must be a non-blank string$/, `read ${JSON.stringify(f)}`)
+        }
+        for (let seg of [' ', FULL_SPACE]) {
+            let f = `${ROOT}/${seg}/x`
+            await rejectsWith(() => w.saveCot('t', '133741', { ...base(), fdData: f }), /^invalid opt\.fdData: must not contain a blank path segment$/, `save seg ${JSON.stringify(seg)}`)
+            assert.throws(() => w.syncCot('t', '133741', { ...base(), fdData: f }), /^Error: invalid opt\.fdData: must not contain a blank path segment$/)
+            await rejectsWith(() => w.readCot(f, 't', '133741'), /^invalid fdData: must not contain a blank path segment$/, `read seg ${JSON.stringify(seg)}`)
+        }
+    })
+
+    it('E11 寫入之資料根目錄於Windows含保留裝置名(不含副檔名)或以點、空白結尾之段者: 存檔與同步於連網與建夾之前拒絕; 只供讀取之fdData不檢(資料夾不存在即空陣列)', async function() {
+        if (process.platform !== 'win32') {
+            this.skip()
+        }
+        for (let seg of ['con', 'NUL', 'com1', 'x.', 'x ']) {
+            for (let f of [`${ROOT}/${seg}`, `${ROOT}/${seg}/y`]) {
+                await rejectsWith(() => w.saveCot('t', '133741', { ...base(), fdData: f }), /^invalid opt\.fdData: must not contain a name that is reserved on Windows or ends with a dot or space$/, `save ${JSON.stringify(seg)}`)
+                assert.throws(() => w.syncCot('t', '133741', { ...base(), fdData: f }), /^Error: invalid opt\.fdData: must not contain a name that is reserved on Windows or ends with a dot or space$/)
+                assert.deepStrictEqual(await w.readCot(f, 't', '133741'), [], `read ${JSON.stringify(seg)}`)
+            }
+        }
+        assert.strictEqual(st.log.length, 0)
+    })
+
+    it('E12 opt.proxy只對會連網之函數有意義: 存檔、同步、下載與市場一覽給了即拒(E5); readCot不讀此選項, 給了不影響結果', async function() {
+        assert.deepStrictEqual(await w.readCot(ROOT, 't', '133741', { proxy: SECRET }), [])
+        let r = await w.saveCot('t', '133741', { ...base(), dayStart: '2026-01-01', dayEnd: '2026-12-31' })
+        assert.deepStrictEqual(r.failed, [])
+        let rows = await w.readCot(ROOT, 't', '133741')
+        assert.ok(rows.length > 0)
+        assert.deepStrictEqual(await w.readCot(ROOT, 't', '133741', { proxy: SECRET }), rows)
     })
 
     it('E4 opt本身(V4): 給了而非一般物件(陣列、函數、數字、字串、Map、類別實例)即拒\'invalid opt: must be a readable object\'; undefined與null視為未給', async function() {

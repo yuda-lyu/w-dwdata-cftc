@@ -508,4 +508,174 @@ describe('api-save', function() {
         assert.ok((await readCot(fd, 't', '133741')).some((x) => x.date === '2025-06-03'))
     })
 
+    it('V20 今年已有存檔而來源整年無今年之資料: 記入notInResponse(原有之週數)、status為anomaly, 不計入nPending, 舊檔不動', async function() {
+        let mine = tuesdays(`${THIS_YEAR}-01-01`, `${THIS_YEAR}-01-15`) //3列(每7日一列)
+        let last = tuesdays(`${THIS_YEAR - 1}-01-01`, `${THIS_YEAR - 1}-01-22`)
+        let o = opt({ timeGrace: 0, dayStart: `${THIS_YEAR - 1}-01-01`, dayEnd: `${THIS_YEAR}-12-31` })
+        st.dates = [...last, ...mine]
+        let r1 = await saveCot('t', '133741', o)
+        assert.deepStrictEqual(r1.added.map((a) => [a.unit, a.n]), [[String(THIS_YEAR - 1), 4], [String(THIS_YEAR), 3]])
+        let files = ['body.gz', 'head.json'].map((ext) => unitFile(fd, 't', '133741', String(THIS_YEAR), ext))
+        let before = files.map((fp) => fs.readFileSync(fp))
+        st.dates = last
+        let evs = []
+        let r2 = await saveCot('t', '133741', { ...o, onTrace: (e) => evs.push(e) })
+        assert.strictEqual(r2.status, 'anomaly')
+        assert.deepStrictEqual(r2.notInResponse, [{ source: 'cftc', report: 'tff/133741', unit: String(THIS_YEAR), n: 3 }])
+        assert.strictEqual(r2.nPending, 0)
+        assert.deepStrictEqual(r2.failed, [])
+        assert.ok(evs.some((e) => e.type === 'unit' && e.unit === String(THIS_YEAR) && e.state === 'notInResponse'))
+        for (let [i, fp] of files.entries()) {
+            assert.ok(fs.readFileSync(fp).equals(before[i]), path.basename(fp))
+        }
+        assert.strictEqual((await readCot(fd, 't', '133741', { dayStart: `${THIS_YEAR}-01-01` })).length, 3)
+    })
+
+    it('V21 已過界線之年只剩本體(本體仍可解析): 來源無該年之資料時記入failed(kind為unrepaired)且原檔不動; 來源有資料但少了已存之週時補回表頭並保留舊列, 其後各輪仍重取並回報', async function() {
+        let o = opt({ timeGrace: 0, dayEnd: '2026-06-30' })
+        await saveCot('t', '133741', o)
+        let fpBody = unitFile(fd, 't', '133741', '2025', 'body.gz')
+        let fpHead = unitFile(fd, 't', '133741', '2025', 'head.json')
+        let body = fs.readFileSync(fpBody)
+        fs.rmSync(fpHead)
+        st.dates = D_ALL.filter((d) => !d.startsWith('2025'))
+        let r = await saveCot('t', '133741', o)
+        assert.strictEqual(r.status, 'failed')
+        assert.deepStrictEqual(r.failed.map((f) => [f.unit, f.kind]), [['2025', 'unrepaired']])
+        assert.deepStrictEqual(r.notInResponse, [])
+        assert.ok(fs.readFileSync(fpBody).equals(body))
+        assert.ok(!fs.existsSync(fpHead))
+        //來源有該年之資料而少一週
+        st.dates = D_ALL.filter((d) => d !== '2025-06-03')
+        for (let i of [1, 2, 3]) {
+            st.log.length = 0
+            let k = await saveCot('t', '133741', o)
+            assert.strictEqual(k.status, 'anomaly', `第${i}輪`)
+            assert.deepStrictEqual(k.notInResponse.map((a) => [a.unit, a.n]), [['2025', 1]], `第${i}輪`)
+            assert.ok(rowsReqs(st).some((s) => s.startsWith('2025-01-01~')), `第${i}輪`)
+        }
+        assert.ok((await readCot(fd, 't', '133741')).some((x) => x.date === '2025-06-03'))
+        //來源補齊後恢復正常: 其後略過該年
+        st.dates = D_ALL
+        let r5 = await saveCot('t', '133741', o)
+        assert.deepStrictEqual([r5.failed, r5.notInResponse], [[], []])
+        st.log.length = 0
+        await saveCot('t', '133741', o)
+        assert.ok(!rowsReqs(st).some((s) => s.startsWith('2025')), rowsReqs(st).join('|'))
+    })
+
+    it('V22 以不同寫法指向同一資料夾之兩個存檔並行(Windows之大小寫不同; 其他平台為同一寫法): 依序執行, 後者於前者完成後才請求; 不同資料夾者可同時進行', async function() {
+        //兩個來源各一台伺服器(不同主機鍵, 節制不使其排隊); 每個回應延後, 使並行者之請求必然重疊
+        let sv2 = await createFakeServer(() => undefined)
+        try {
+            let now = 0
+            let max = 0
+            let slow = (route) => async (rq) => {
+                now++
+                max = Math.max(max, now)
+                await new Promise((resolve) => setTimeout(resolve, 60))
+                now--
+                return route(rq)
+            }
+            let route = socrata(st)
+            sv.setRoute(slow(route))
+            sv2.setRoute(slow(route))
+            let both = async (fdA, nmA, fdB, nmB) => {
+                max = 0
+                let rs = await Promise.all([
+                    saveCot(nmA, '133741', opt({ timeGrace: 0, fdData: fdA })),
+                    saveCot(nmB, '133741', opt({ timeGrace: 0, fdData: fdB, endpoint: sv2.base })),
+                ])
+                assert.deepStrictEqual(rs.map((r) => r.failed), [[], []])
+                return max
+            }
+            let vary = (s) => (process.platform === 'win32' ? s.toUpperCase() : s)
+            assert.strictEqual(await both(path.join(fd, 'sub'), 'btc', path.join(fd, vary('sub')), 'btc'), 1, '資料根目錄')
+            assert.strictEqual(await both(path.join(fd, 'one'), 'btc', path.join(fd, 'one'), vary('btc')), 1, '資料名稱')
+            assert.strictEqual(await both(path.join(fd, 'p'), 'btc', path.join(fd, 'q'), 'btc'), 2, '對照: 不同資料夾')
+            assert.deepStrictEqual(await readCot(path.join(fd, 'sub'), 'btc', '133741'), expect('133741', D_ALL))
+        }
+        finally {
+            sv.setRoute(socrata(st))
+            await sv2.close()
+        }
+    })
+
+    it('V23 syncCot: 於syncDone之回調內呼叫run()者立即開新一輪; stop()後前一輪未結束時再run()者, 於其結束後立即開始, 不並行', async function() {
+        let evs = []
+        let sc = null
+        let done = null
+        let until = (n) => new Promise((resolve) => {
+            done = (e) => {
+                if (e.n === n) {
+                    sc.stop()
+                    resolve(e)
+                }
+            }
+        })
+        let onTrace = (e) => {
+            if (!e.type.startsWith('sync')) {
+                return
+            }
+            evs.push([e.type, e.n])
+            if (e.type === 'syncDone') {
+                if (e.n === 1) {
+                    sc.run()
+                }
+                done(e)
+            }
+        }
+        let o = opt({ timeGrace: 0, timeSyncInterval: 3600000, onTrace })
+        sc = syncCot('t', '133741', o)
+        let p = until(2)
+        sc.run()
+        try {
+            assert.strictEqual((await p).status, 'upToDate')
+            assert.deepStrictEqual(evs, [['syncRun', 1], ['syncDone', 1], ['syncRun', 2], ['syncDone', 2]])
+        }
+        finally {
+            sc.stop()
+        }
+        //前一輪扣於第一個請求時停止並再run
+        evs.length = 0
+        let running = 0
+        let max = 0
+        let hit = null
+        let first = new Promise((resolve) => {
+            hit = resolve
+        })
+        let release = null
+        let gate = new Promise((resolve) => {
+            release = resolve
+        })
+        let route = socrata(st)
+        sv.setRoute(async (rq) => {
+            running++
+            max = Math.max(max, running)
+            hit()
+            await gate
+            running--
+            return route(rq)
+        })
+        sc = syncCot('u', '133741', opt({ timeGrace: 0, timeSyncInterval: 3600000, onTrace }))
+        try {
+            sc.run()
+            await first
+            sc.stop()
+            let p2 = until(2)
+            sc.run()
+            assert.deepStrictEqual(evs, [['syncRun', 1]])
+            release()
+            assert.strictEqual((await p2).status, 'saved')
+            assert.deepStrictEqual(evs, [['syncRun', 1], ['syncRun', 2], ['syncDone', 2]])
+            assert.strictEqual(max, 1)
+        }
+        finally {
+            release()
+            sc.stop()
+            sv.setRoute(socrata(st))
+        }
+        assert.deepStrictEqual(await readCot(fd, 'u', '133741'), expect('133741', D_ALL))
+    })
+
 })

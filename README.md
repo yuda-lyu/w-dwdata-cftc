@@ -148,9 +148,9 @@ CME 之比特幣與以太幣期貨、E-mini 標普 500、E-mini 那斯達克 100
 |---|---|---|
 | `downloadCot(market, dateStart, dateEnd, opt)` | 下載報告日於期間內(含)之各列(不存檔);`dateEnd` 未給為取至最新 | Promise:各列之陣列(依報告日遞增;期間內無資料為 `[]`);市場不存在(各年之列數為空)、任一請求重試後仍失敗或回應不合格為 `undefined`(不回傳部分結果) |
 | `saveCot(name, code, opt)` | 以每年一個單位存檔;補抓缺少、損壞之年,重取開放中之年 | Promise:w-dwdata-source 之結果物件(見下) |
-| `syncCot(name, code, opt)` | 每 `opt.timeSyncInterval` 毫秒執行一輪 `saveCot`;前一輪未結束時略過該輪 | `{ run, stop }` |
-| `readCot(fdData, name, code, opt)` | 讀取已存之各列(不連網、不寫檔;非同步逐檔讀取) | Promise:各列之陣列(依報告日遞增);資料夾不存在為 `[]`;年單位不合格(含只剩本體、表頭遺失者)時 reject `invalid data file: must be a complete file written by the save function (save again to fetch it), report[tff/133741] unit[2025]` |
-| `listMarkets(opt)` | 列出資料集內之市場(契約代碼、名稱、首末報告日、列數) | Promise:`[{ code, market, dateFrom, dateTo, n }]`;失敗為 `undefined` |
+| `syncCot(name, code, opt)` | 每 `opt.timeSyncInterval` 毫秒執行一輪 `saveCot`;前一輪未結束時略過該輪 | `{ run, stop }`(見〈Behaviour〉之同步) |
+| `readCot(fdData, name, code, opt)` | 讀取已存之各列(不連網、不寫檔;非同步逐檔讀取) | Promise:各列之陣列(依報告日遞增);資料夾不存在為 `[]`;`dayStart`、`dayEnd` 範圍內之年單位不合格(含只剩本體、表頭遺失者)時 reject `invalid data file: must be a complete file written by the save function (save again to fetch it), report[tff/133741] unit[2025]` |
+| `listMarkets(opt)` | 列出資料集內之市場(契約代碼、名稱、首末報告日、列數) | Promise:`[{ code, market, dateFrom, dateTo, n }]`;失敗,或市場數達到 `opt.limit`(可能被截斷)時為 `undefined` |
 | `getRelease(date)` | 估算報告日之公布日與公布時刻(見上) | `{ releaseDate, releaseAt }`;日期不合格(含週末、1986 年以前、晚於 9999-12-24)時拋錯 |
 
 ### saveCot 之結果物件
@@ -158,16 +158,17 @@ CME 之比特幣與以太幣期貨、E-mini 標普 500、E-mini 那斯達克 100
 `{ status, stopped, kind, httpStatus, attempts, halted, haltedKeys, haltedSources, datasets, fd, nSaved, nMarked, nSkipped, nUnchanged, nPending, first, last, added, changed, failed, missing, shrunk, notInResponse, unavailable }`(單位鍵為年,如 `'2025'`):
 
 - `status`:`'failed'`(有失敗之年或列舉失敗)、`'anomaly'`(無失敗而有 `notInResponse`)、`'saved'`(有寫檔)、`'upToDate'`。
+- `first`、`last`:本輪寫入資料之年中最早與最晚者;沒有者為 `null`(只寫記號之年不計)。
 - `added`、`changed`:`[{ source: 'cftc', report: 'tff/133741', unit, n }]`,`n` 為新增或值改變之報告日數。
-- `failed`:`[{ source, report, unit, kind, httpStatus, attempts, request }]`;`kind` 為 `'marketNotFound'`(代號於此資料集無任何列,`unit` 為 `null`)、`'invalid'`(該年之回應不完整、無從核對或逐列檢核不合格,不寫)、`'unrepaired'`(已存之檔無法解析而本輪來源無該年之資料,原檔不動)、請求層之分類(`'httpError'`、`'rateLimited'`、`'badRequest'`、`'notFound'`、`'network'`、`'timeout'`、`'invalidResponse'`、`'notRequested'` 等)。`request` 為該失敗所屬請求之序號(該次呼叫內自 1 起;重試共用一號,停抓而未送出之 `notRequested` 亦占一號;一個查詢供數年而失敗時各年帶同一序號),非單一請求所致者(如列數不符、`marketNotFound`)為 `null`。
+- `failed`:`[{ source, report, unit, kind, httpStatus, attempts, request }]`;`kind` 為 `'marketNotFound'`(代號於此資料集無任何列,`unit` 為 `null`)、`'invalid'`(該年之回應不完整、無從核對或逐列檢核不合格,不寫)、`'unrepaired'`(已存之檔不合格〔損壞、只剩本體或表頭、雜湊或端點不符;不論本體可否解析〕而本輪來源無該年之資料,原檔不動)、請求層之分類(`'httpError'`、`'rateLimited'`、`'badRequest'`、`'notFound'`、`'network'`、`'timeout'`、`'invalidResponse'`、`'notRequested'` 等)。`request` 為該失敗所屬請求之序號(該次呼叫內自 1 起;重試共用一號,停抓而未送出之 `notRequested` 亦占一號;一個查詢供數年而失敗時各年帶同一序號),非單一請求所致者(如列數不符、`marketNotFound`)為 `null`。
 - 只更新表頭者(見〈Behaviour〉之補抓)計入 `nUnchanged`,整輪之 `status` 可為 `'upToDate'`。
 - `missing`:`[{ dataset: 'cot', unit }]`,過去之年回空而記為待重驗者(`opt.recheckMissing` 重驗)。
-- `notInResponse`:`[{ source, report, unit, n }]`,已存之報告日不在新回應者(保留舊列,不自動刪除)。
+- `notInResponse`:`[{ source, report, unit, n }]`,已存之報告日不在新回應者(保留舊列,不自動刪除);整年自來源消失者(含今年)亦同,`n` 為該年已存之報告日數。
 - `fd` 與 `haltedKeys` 含路徑與主機,勿整份印入紀錄。
 
 ### 列(row)
 
-數值欄一律為數值;來源未給、空字串或無法轉換者為 `null`(不補值)。各列另帶 `releaseDate`、`releaseAt`(讀取時計算,不存檔)。
+數值欄一律為有限之數值;來源未給、空字串、無法轉換或超出可表示之範圍者為 `null`(不補值)。文字欄含控制字元(指 U+0000 ~ U+001F 與 U+007F)之列為不合格;其他字元(含 U+0080 ~ U+009F)照收並保留。各列另帶 `releaseDate`、`releaseAt`(讀取時計算,不存檔)。
 
 | 欄 | 來源欄 | 意義 |
 |---|---|---|
@@ -176,7 +177,7 @@ CME 之比特幣與以太幣期貨、E-mini 標普 500、E-mini 那斯達克 100
 | `market` | `market_and_exchange_names` | 市場名稱(逐字,不去空白) |
 | `id` | `id` | 來源之列識別(如 `260707133741F`) |
 | `week`、`contractName`、`exchange`、`region`、`commodityCode`、`commodityName`、`units`、`subgroupCode`、`commodity`、`subgroup`、`group`、`scope` | `yyyy_report_week_ww`、`contract_market_name`、`cftc_market_code`、`cftc_region_code`、`cftc_commodity_code`、`commodity_name`、`contract_units`、`cftc_subgroup_code`、`commodity`、`commodity_subgroup_name`、`commodity_group_name`、`futonly_or_combined` | 文字欄(去首尾空白:來源之 `cftc_market_code` 有 `CME` 與 `CME ` 兩種寫法,`cftc_commodity_code` 有 `133 `) |
-| `createdAt`、`updatedAt` | `:created_at`、`:updated_at` | 列級系統欄位(ISO 8601 UTC),見〈報告日與公布日〉 |
+| `createdAt`、`updatedAt` | `:created_at`、`:updated_at` | 列級系統欄位(ISO 8601 UTC;日期或時分秒不存在者為 `null`),見〈報告日與公布日〉 |
 | `openInterest` | `open_interest_all` | 總未平倉 |
 | `dealerLong`、`dealerShort`、`dealerSpread` | `dealer_positions_*` | 交易商之多單、空單、價差單 |
 | `assetMgrLong`、`assetMgrShort`、`assetMgrSpread` | `asset_mgr_positions_*` | 資產管理機構 |
@@ -194,14 +195,14 @@ CME 之比特幣與以太幣期貨、E-mini 標普 500、E-mini 那斯達克 100
 
 | 引數 | 須為 |
 |---|---|
-| `market`(`downloadCot`) | 6 個英數字或加號之契約代碼(不分大小寫),或含 ` - ` 之市場名稱(逐字,至多 200 字元,不含控制字元) |
+| `market`(`downloadCot`) | 6 個英數字或加號之契約代碼(不分大小寫),或含 ` - ` 之市場名稱(逐字,至多 200 字元,不含控制字元〔U+0000 ~ U+001F 與 U+007F〕) |
 | `code`(`saveCot`、`syncCot`、`readCot`) | 6 個英數字或加號之契約代碼 |
 | `dateStart`、`dateEnd`(`downloadCot`) | 有效之 `YYYY-MM-DD`;`dateEnd` 未給(`undefined`、`null`)為取至最新,給了不得早於 `dateStart` |
 | `name` | 單一資料夾名(儲存路徑之一段;wsemi `chkPath` 之 segment 規則) |
-| `fdData`(`readCot`) | 非空字串且不含 NUL |
+| `fdData`(`readCot`) | 非空字串、不含 NUL,路徑本身與其任一段不為純空白(含全形空白等) |
 | `date`(`getRelease`) | `YYYY-MM-DD`,週一至週五,1986-01-01 ~ 9999-12-24 |
 
-引數無效、`opt` 給了而非一般物件、`opt.proxy` 給了,或下表標「拒絕」之選項無效者,於任何請求、建夾、寫檔**之前**拒絕:回傳 Promise 之函數為 reject,`syncCot`(未啟動計時器)與 `getRelease` 同步拋錯。訊息之格式為 `invalid <名稱>: must ...`,不帶傳入之值。
+引數無效、`opt` 給了而非一般物件、會連網之函數給了 `opt.proxy`,或下表標「拒絕」之選項無效者,於任何請求、建夾、寫檔**之前**拒絕:回傳 Promise 之函數為 reject,`syncCot`(未啟動計時器)與 `getRelease` 同步拋錯。訊息之格式為 `invalid <名稱>: must ...`,不帶傳入之值。
 
 ### Options
 
@@ -211,11 +212,11 @@ CME 之比特幣與以太幣期貨、E-mini 標普 500、E-mini 那斯達克 100
 |---|---|---|---|---|
 | `dataset` | `'tff'` | 全部(`getRelease` 除外) | 資料集(`'tff'`、`'tffCombined'`) | 拒絕(決定資料口徑) |
 | `endpoint` | `'https://publicreporting.cftc.gov/'` | 會連網者 | 來源之網址(`http` 或 `https`,不含帳密、查詢字串、`#` 與空白;其後接 `resource/<資料集代號>.json`) | 拒絕(決定資料來源) |
-| `fdData` | `'./data'` | `saveCot`、`syncCot` | 儲存之根資料夾 | 拒絕(決定寫入位置) |
+| `fdData` | `'./data'` | `saveCot`、`syncCot` | 儲存之根資料夾(非空字串、不含 NUL、路徑本身與其任一段不為純空白〔含全形空白等〕;於 Windows 另不收任一段為不含副檔名之保留裝置名〔如 `con`、`nul`〕或以點、空白結尾者) | 拒絕(決定寫入位置);訊息如 `invalid opt.fdData: must be a non-blank string`、`invalid opt.fdData: must not contain a blank path segment`、`invalid opt.fdData: must not contain a name that is reserved on Windows or ends with a dot or space` |
 | `dayStart`、`dayEnd` | 市場最早之年、今年 | `saveCot`、`syncCot`、`readCot` | 存檔:取其所在之年(存完整之年);讀取:依報告日裁切(含) | 拒絕;`dayEnd` 早於 `dayStart` 亦拒絕 |
 | `refetchDays`、`refetchRecent`、`recheckMissing` | `[]`、0、`false` | `saveCot`、`syncCot` | 強制重取指定日期所在之年、最近 N 個年;重驗記為 `unconfirmed` 之年 | 拒絕 |
 | `like` | 不篩選 | `listMarkets` | 市場名稱之子字串(不分大小寫;只收英數字、空格、`.`、`&`、`-`,至多 64 字元) | 拒絕 |
-| `limit` | 5000 | 會連網者 | 每頁筆數(100 ~ 50000) | 改用預設 |
+| `limit` | 5000 | 會連網者 | 每頁筆數(100 ~ 50000);於 `listMarkets` 為市場數之上限,須大於符合之市場數(達到者視為可能被截斷,回傳 `undefined`) | 改用預設 |
 | `timeGrace` | 5184000000(60 日) | `saveCot`、`syncCot` | 某年最後一份報告之估算公布時刻後,該年仍每輪重取之毫秒數(涵蓋補發與修訂;非負整數,至多 `Number.MAX_SAFE_INTEGER`) | 改用預設 |
 | `timeRequestGap` | 1000 | 會連網者 | 同一主機兩次送出之最短間隔毫秒數(起始到起始;同一行程內跨呼叫共用) | 改用預設 |
 | `retryTimes`、`timeRetry`、`timeRetryMax` | 3、1000、60000 | 同上 | 重試次數;第 i 次重試前等 `timeRetry × 3^(i-1)`(不超過 `timeRetryMax`);429/503 之 `Retry-After` 依之 | 改用預設 |
@@ -227,18 +228,20 @@ CME 之比特幣與以太幣期貨、E-mini 標普 500、E-mini 那斯達克 100
 | `useShowLog` | `false` | 會連網者 | 印出進度(不含網址、查詢與路徑) | 改用預設 |
 | `debug`、`funLog` | `false`、`console.warn` | 全部 | 「改用預設」之選項被預設取代時輸出警告(不印傳入之值) | 非恰為 `true` 即不警告 |
 
-`opt.proxy` 不支援,給了即拒絕:請求以 Node 內建之 `fetch` 送出,代理為行程層級之設定(`NODE_USE_ENV_PROXY=1` 與 `HTTPS_PROXY`)。
+`opt.proxy` 不支援:會連網之函數(`downloadCot`、`saveCot`、`syncCot`、`listMarkets`)給了即拒絕;`readCot` 不連網,不讀此選項。請求以 Node 內建之 `fetch` 送出,代理為行程層級之設定(`NODE_USE_ENV_PROXY=1` 與 `HTTPS_PROXY`)。
 
 ### Behaviour
 
 - **請求**:`GET <endpoint>resource/<資料集代號>.json`,只送 `Accept: application/json` 標頭,不帶任何金鑰或使用端之資訊。每輪(及每次下載)先以一個查詢取該市場各年之列數(`$select=date_extract_y(report_date_as_yyyy_mm_dd) as y,count(*) as n`、`$group=y`),再以各列之查詢(`$select=:*,*`、市場與報告日起訖、依報告日與識別遞增、`$limit`)取須取之年;相鄰之須取之年以一個查詢取得。
 - **重試、節制與停抓**(w-dwdata-source):5xx、逾時、連線錯誤、403、429 重試(429/503 依 `Retry-After`);400(查詢有誤)、404(資料集不存在)不重試,紀錄帶 Socrata 之錯誤代碼(如 `query.compiler.malformed`,經遮罩與截斷);429 之 `Retry-After` 超過 `timeRetryMax`,或 429/403/形狀不合之回應重試用盡,即停抓同主機(冷卻跨輪有效)。紀錄不印網址、查詢與路徑。
 - **單位與檔案**:每年一個單位,`<fdData>/<name>/cftc/<資料集>/<代號>/<年>.body.gz`(本體:該年各列之來源原值〔本套件取用之 92 個鍵〕依報告日遞增之 JSON,gzip)與 `.head.json`(表頭:來源、報表、單位、狀態、端點、大小、SHA-256);代號之 `+` 於資料夾名換為 `_`。先寫本體後寫表頭,皆原子寫入;寫前驗新本體;新舊本體位元組相同不寫。
-- **補抓**:每輪列出應有之年(市場最早之年或 `dayStart` 之年,至今年或 `dayEnd` 之年);缺少、只剩其一、損壞、雜湊或端點不符之年重取(中間之年亦然),已存且合格之年略過;**開放中之年**每輪重取。某年之界線為「其最後一份報告之估算公布時刻 + `timeGrace`」,界線之前為開放中;已存之檔取得於界線之前者,界線之後仍為開放中,使界線內存過而其後未再執行者仍會補上最後幾週——重取之內容不變者只更新表頭(`unit` 事件之 `state` 為 `refreshed`),其後略過。開放中之年若發現來源刪了某週(`notInResponse`),該年不算確認完成:之後(含界線之後)仍每輪重取並回報,至依下條處置。
+- **補抓**:每輪列出應有之年(市場最早之年或 `dayStart` 之年,至今年或 `dayEnd` 之年);缺少、只剩其一、損壞、雜湊或端點不符之年重取(中間之年亦然),已存且合格之年略過;**開放中之年**每輪重取。某年之界線為「其最後一份報告之估算公布時刻 + `timeGrace`」,界線之前為開放中;已存之檔取得於界線之前者,界線之後仍為開放中,使界線內存過而其後未再執行者仍會補上最後幾週——重取之內容不變者只更新表頭(`unit` 事件之 `state` 為 `refreshed`),其後略過。開放中之年若發現來源刪了某週(`notInResponse`),該年不算確認完成:之後(含界線之後)仍每輪重取並回報,至依下條處置;表頭遺失而補回時發現者亦同。
 - **提交**:以報告日為鍵與既有之年合併:同日以新值為準(值改變計入 `changed`),新日計入 `added`,已存而不在新回應之日保留並記入 `notInResponse`(`status` 為 `'anomaly'`),**不自動刪除**;確認來源已刪除某週時,刪除該年之兩檔後再存即以來源為準。
 - **完整性**:某年之回應列數少於各年之列數之查詢所示(回應不完整),有列而各年之列數之查詢無該年(無從核對;缺值不當成零),或逐列檢核不合格(缺必要欄、格式不符、報告日超出請求或倒退、代號或名稱不符、同一報告日兩列、跨頁之同一識別內容不同),該年記入 `failed`(`kind` 為 `'invalid'`)且不寫、不覆蓋既有之年;多年之查詢遇逐列不合格者改為逐年重取,不合格只及於所在之年;其他年照常處理,下輪再取失敗之年。
-- **空回應**:代號於資料集無任何列為 `failed`(`'marketNotFound'`);市場期間內某過去之年無列者寫記號 `unconfirmed` 並記入 `missing`(其後略過,`recheckMissing` 重驗;取得於界線之前之記號於界線之後確認一次);今年無列者不寫(計入 `nPending`)。已存之檔無法解析(本體損壞、只剩之本體不合格等)而來源無該年之資料者不寫記號、不動原檔,記入 `failed`(`'unrepaired'`);本體仍可解析者(如只缺表頭)亦保留原檔,過去之年記入 `notInResponse`(讀取仍拒絕)。確認可棄者刪除該年之檔。
-- **並行**:同一行程內同一資料夾之存檔依序執行;跨行程之寫者須由使用端保證唯一。
+- **空回應**:代號於資料集無任何列為 `failed`(`'marketNotFound'`);市場期間內某過去之年無列者寫記號 `unconfirmed` 並記入 `missing`(其後略過,`recheckMissing` 重驗;取得於界線之前之記號於界線之後確認一次);今年尚無存檔而來源亦無列者不寫(計入 `nPending`)。已存之檔合格而來源整年無該年之資料者(含今年)保留舊檔、記入 `notInResponse`,`status` 為 `'anomaly'`。已存之檔不合格(本體損壞、只剩本體或表頭、雜湊或端點不符;不論本體可否解析)而來源無該年之資料者不寫記號、不動原檔,記入 `failed`(`'unrepaired'`;讀取仍拒絕)。確認可棄者刪除該年之兩檔。
+- **並行**:同一行程內同一資料夾之存檔依序執行(以資料夾之實際位置判定,Windows 之大小寫不同者視為同一資料夾);跨行程之寫者須由使用端保證唯一。
+- **同步**(`syncCot`):`run()` 立即執行一輪並重新起算間隔;`stop()` 後進行中之輪於下一個請求或單位前停止,其後不再呼叫 `onTrace`。於 `syncDone` 之回調內呼叫 `run()` 者立即開新一輪(無條件呼叫者會連續執行不停,須自行加條件);`stop()` 之後、前一輪尚未結束時再 `run()` 者,新一輪於前一輪結束後立即開始,兩輪不並行。
+- **市場一覽**(`listMarkets`):單一請求。市場數達到 `opt.limit` 者只送一次、不重試、不停抓同主機,紀錄為 `kind[badRequest] … code[limit]` 並寫明 `opt.limit` 太小;改給較大之 `limit`,或以 `opt.like` 縮小範圍。
 
 ### Known limitations
 
@@ -246,11 +249,10 @@ CME 之比特幣與以太幣期貨、E-mini 標普 500、E-mini 那斯達克 100
 - 界線之後已取得過之年不再重取:來源事後修訂較早之年者,以 `opt.refetchRecent`、`opt.refetchDays` 重取。
 - 完整性之核對靠先後兩個查詢(各年之列數、各列):兩者之間來源才新增某年之首筆者(如年初首次公布之時),該年該輪為 `'invalid'`(下載為 `undefined`),下輪即成。
 - 應有之年自各年之列數查詢所見之最早年起:來源若整年移除最早之年,該年之舊檔保留而不再重取、亦不回報。
-- 今年之資料若整年自來源消失,計入 `nPending`(不回報為異常),已存之舊檔保留。
 - 來源未公告匿名請求之頻率限額,亦未提供 `ratelimit` 標頭(2026-12-02 實測);預設相鄰請求相隔 1 秒,未支援 Socrata 之 `X-App-Token`。
 - 依市場名稱下載時,同一報告日只能有一列(同名之多個代號同日者為不合格);請改用契約代碼。
 - 提交以報告日為鍵:來源若改某列之報告日而識別不變(實測之識別含報告日,未見),合併後之年單位不合格,該年記為 `mergeError` 並保留舊檔;確認後刪除該年之兩檔再存。
-- 頁之形狀不合格(非 JSON 陣列、超過 `limit`、項非物件)視為端點異常,重試用盡即停抓同主機(冷卻期間同行程之其他市場亦不送出)。
+- 頁之形狀不合格(非 JSON 陣列、`downloadCot` 與存檔之一頁超過 `limit` 筆、項非物件,及 `listMarkets` 之項缺必要欄或格式不符)視為端點異常,重試用盡即停抓同主機(冷卻期間同行程之其他市場亦不送出)。
 - 只收 TFF 兩個資料集(Legacy 與 Disaggregated 之欄位不同,未收)。
 - 對公開端點之連網核對不在 `npm test` 內;請執行 `node test/tools/liveNetwork.mjs [download|save|markets|byName|paged|combined|rename] [--no-retry]`(以套件根為工作目錄)。
 
@@ -265,16 +267,36 @@ npm test
 | 檔 | 案數 | 內容 |
 |---|---|---|
 | `unit-release` | 19 | 公布日之估算(2026 年公布日程 52 個公布日、聯邦假日、220 週實際上傳時刻之核對、依規則逐日推算之參考解、跨年與閏年之邊界、9999 年末與無效輸入、1900 與 1986 年之下限)、某年最後一份報告、美東時鐘(界外、缺時區資料、不依執行環境之時區) |
-| `unit-datasets` | 14 | 資料集、90 欄之對應、真實列之解析、本體之往返與檢核、市場之指定、代號之資料夾名 |
+| `unit-datasets` | 16 | 資料集、90 欄之對應、真實列之解析、數值與時刻之界外值、控制字元之範圍、本體之往返與檢核、市場之指定、代號之資料夾名 |
 | `unit-adapter` | 7 | 鉤子之契約(w-dwdata-source 之 `checkAdapterContract`)、年鍵、開放中之年(含已存之取得時刻)、空回應之分類、各年列數之列舉、相鄰之年一請求與其取得時刻、計數缺值、逐列不合之請求序號 |
-| `api-save` | 22 | 首存、續存、G1 補回、G2 空回應、不合格之舊檔不覆寫、G3 單年失敗不停、G13 不刪舊列、H1 不完整不當成功、分頁、代號不存在、重取、`+` 代號與 `tffCombined`、並行、同步、真實回應之往返、界線之後之確認重取(注入之牆鐘) |
+| `api-save` | 26 | 首存、續存、G1 補回、G2 空回應、不合格之舊檔不覆寫、G3 單年失敗不停、G13 不刪舊列、H1 不完整不當成功、分頁、代號不存在、重取、`+` 代號與 `tffCombined`、並行、同步、真實回應之往返、界線之後之確認重取(注入之牆鐘)、今年整年自來源消失、只剩本體之年、不同寫法之同一資料夾、同步之重新開始 |
 | `api-download` | 14 | 請求之內容、資料集、市場名稱、起迄、無資料與市場不存在、分頁、overflow/duplicate/idConflict、5xx、400/404、形狀與逐列不合格、連線中斷、429 停抓、執行參數、進度紀錄 |
-| `api-entrances` | 9 | 各入口之參數檢測(先於連網與建夾、訊息不帶值)、opt 本身、嚴格鍵、只讀自有屬性、執行參數之預設與警告、`getRelease`、`timeGrace` 之預設與範圍 |
-| `api-markets` | 6 | 市場一覽之請求、`like`、回傳、無符合、不合格之回應、HTTP 之分類 |
+| `api-entrances` | 12 | 各入口之參數檢測(先於連網與建夾、訊息不帶值)、資料根目錄之純空白與 Windows 不可用之名稱、opt 本身、嚴格鍵、只讀自有屬性、執行參數之預設與警告、`getRelease`、`timeGrace` 之預設與範圍 |
+| `api-markets` | 8 | 市場一覽之請求、`like`、回傳、無符合、不合格之回應、HTTP 之分類、市場數達到 `limit` 者只送一次而不停抓 |
 
 ## Breaking changes
 
-下一版(1.0.4 之後,尚未發布):星期與美東時鐘改用 `wsemi`(需 `^1.9.98`)。六個公開函數之回傳不變(與 1.0.4 以 1986-01-01 ~ 9999-12-31 逐日對拍,`getRelease` 之回傳與錯誤訊息無差異)。唯一之公開差異:執行環境缺美東時區資料(官方發行版之 Node 皆含)時,`getRelease` 與未給 `dateEnd` 之 `downloadCot` 由 `Intl` 之 `RangeError` 改拋固定訊息 `can not get the offset of America/New_York`、`can not get the date of America/New_York`。
+### 晚於 1.0.23 之版本
+
+- **`listMarkets` 之市場數達到 `opt.limit` 者只送一次、不停抓**:改前,視為回應不合格而重試至用盡,並停抓同主機 10 分鐘(其間同行程之下載與存檔皆不送出);改後只送一次,回傳照舊為 `undefined`,紀錄由 `kind[invalidResponse]` 改為 `kind[badRequest] … code[limit]` 並寫明 `opt.limit` 太小,同主機之其後請求照送。怎麼改:給較大之 `limit` 或以 `like` 縮小範圍;比對紀錄文字者改用新字串。
+- **超出可表示範圍之數值為 `null`**:改前,十進位寫法而轉換後不是有限數者(如 400 位之整數)為 `Infinity`;改後為 `null`。怎麼改:不須改動。
+- **`createdAt`、`updatedAt` 之日期或時分秒不存在者為 `null`**(如 `2026-02-30T00:00:00Z`):改前只檢查寫法而原樣回傳。怎麼改:不須改動;存檔保存來源之原值,既有之存檔不須重取。
+- **資料根目錄拒絕純空白與含純空白路徑段者**(`saveCot`、`syncCot` 之 `opt.fdData` 與 `readCot` 之 `fdData`;如 `'  '`、`'./data/ /x'`):改前照收;改後於連網與建夾之前拒絕,訊息為 `invalid opt.fdData: must be a non-blank string` 或 `… must not contain a blank path segment`(`readCot` 者名稱為 `fdData`)。怎麼改:給不含純空白路徑段之路徑;既有資料存於此類資料夾者先改名。
+- **`opt.fdData` 於 Windows 另拒絕保留裝置名與以點、空白結尾之段**(`saveCot`、`syncCot`):改前完成下載後才以 `saveError` 失敗;改後於連網與建夾之前拒絕,訊息為 `invalid opt.fdData: must not contain a name that is reserved on Windows or ends with a dot or space`。怎麼改:改用其他資料夾名;以 `saveError` 判斷此情形者改為接住錯誤。
+- **`name` 拒絕只含全形空白等之名稱**:改前只拒半形空白;改後一律為 `invalid name: must be a non-blank string`(半形空白者之訊息亦改為此句)。怎麼改:給含文字之名稱;比對訊息者改用新字串。
+- **已存之檔不合格而來源無該年之資料者,一律記為 `unrepaired`**:改前,只缺表頭等而本體仍可解析者記入 `notInResponse`,`status` 為 `'anomaly'`;改後記入 `failed`(`kind` 為 `'unrepaired'`),`status` 為 `'failed'`。原檔照舊不動。怎麼改:依 `notInResponse` 判斷此情形者改看 `failed` 之 `kind`;確認可棄者刪除該年之兩檔。
+- **補回表頭時發現來源少了已存之週者,其後各輪仍重取並回報**:改前只回報一次,已過界線之年其後略過;改後每輪記入 `notInResponse`(`status` 為 `'anomaly'`),至來源補齊或使用者處置。怎麼改:確認來源已刪除該週者,刪除該年之兩檔後再存。
+- **於 `syncDone` 之回調內呼叫 `run()` 者立即開新一輪**(`syncCot`):改前被當成前一輪未結束而略過,須等整個間隔。怎麼改:為避開此事而延後呼叫者可直接呼叫;於回調內無條件呼叫者會連續執行不停,須自行加條件。
+- **`stop()` 之後、前一輪未結束時再 `run()` 者,於其結束後立即開新一輪**(`syncCot`):改前送出 `syncSkip` 並等整個間隔;改後不送 `syncSkip`。怎麼改:以 `syncSkip` 判斷此情形者改看其後之 `syncRun`。
+- **停止更早生效**(`syncCot`):一輪開始之前(含 `syncRun` 之回調內)即 `stop()` 者不執行該輪;於 `attempt` 事件之回調內停止者,該次請求不送出、不計入 `attempts`。改前皆照常執行一次。怎麼改:不須改動。
+- **警告與紀錄**:`opt.onTrace` 給了而不是函數者,於 `opt.debug` 為 `true` 時印出警告(改前無提示);冷卻中而未送出之紀錄,同一次執行、同一主機至多印一列(改前每個請求各一列)。怎麼改:以紀錄之列數計算者改用 `failed`。
+- **`opt.refetchDays` 之元素以存取器提供者拒絕**(`saveCot`、`syncCot`):改前讀取其值;改後不讀取,訊息如 `invalid opt.refetchDays[0]: must be a readable value`。怎麼改:給一般之陣列。
+
+同一行程內以不同寫法(如 Windows 之大小寫不同)指向同一資料夾之存檔,自此依序執行;使用端不須改動。
+
+### 晚於 1.0.4 之版本
+
+星期與美東時鐘改用 `wsemi`(需 `^1.9.98`)。六個公開函數之回傳不變(與 1.0.4 以 1986-01-01 ~ 9999-12-31 逐日對拍,`getRelease` 之回傳與錯誤訊息無差異)。唯一之公開差異:執行環境缺美東時區資料(官方發行版之 Node 皆含)時,`getRelease` 與未給 `dateEnd` 之 `downloadCot` 由 `Intl` 之 `RangeError` 改拋固定訊息 `can not get the offset of America/New_York`、`can not get the date of America/New_York`。
 
 只深層匯入內部模組(`w-dwdata-cftc/src/...`,非公開介面)者另受影響:
 

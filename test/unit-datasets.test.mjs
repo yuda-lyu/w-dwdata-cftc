@@ -95,6 +95,12 @@ describe('unit-datasets', function() {
         for (let v of [undefined, null, '', ' ', '<4', '1,234', '1e3', 'abc', '--1', '0x10', NaN, Infinity, {}, [], true]) {
             assert.strictEqual(toNum(v), null, String(v))
         }
+        //十進位寫法而轉換後不是有限數者亦為null; 可表示之最大值照收
+        for (let v of [`1${'0'.repeat(400)}`, `-1${'0'.repeat(400)}`, `${'9'.repeat(309)}.5`]) {
+            assert.strictEqual(toNum(v), null, `${v.length}字元`)
+        }
+        assert.strictEqual(toNum(BigInt(Number.MAX_VALUE).toString()), Number.MAX_VALUE)
+        assert.strictEqual(rawToRow({ ...btc[0], open_interest_all: `1${'0'.repeat(400)}` }).openInterest, null)
     })
 
     it('D8 數值欄無法轉者為null, 不使整列不合格', function() {
@@ -148,6 +154,57 @@ describe('unit-datasets', function() {
         assert.ok(!('extra_field' in r))
         let r2 = rawToRow({ ...btc[0], ':created_at': undefined })
         assert.strictEqual(r2.createdAt, null)
+    })
+
+    it('D15 列級系統欄位之日期與時分秒須真實存在(含閏年), 不存在者為null而不使整列不合格; 秒之小數至多9位; 合格者原樣回傳', function() {
+        let stamp = (v) => {
+            let r = rawToRow({ ...btc[0], ':created_at': v, ':updated_at': v })
+            assert.ok(r !== null, v)
+            assert.strictEqual(r.createdAt, r.updatedAt, v)
+            return r.createdAt
+        }
+        let goods = [
+            '2026-07-10T19:31:01Z',
+            '2026-07-10T19:31:01.4Z',
+            '2026-07-10T19:31:01.123456789Z',
+            '2024-02-29T00:00:00.000Z',
+            '2000-02-29T23:59:59Z',
+            '2026-12-31T23:59:59.999Z',
+        ]
+        for (let v of goods) {
+            assert.strictEqual(stamp(v), v)
+        }
+        let bads = [
+            '2026-99-99T99:99:99Z',
+            '2026-13-01T00:00:00Z',
+            '2026-00-01T00:00:00Z',
+            '2026-04-31T00:00:00.000Z',
+            '2026-02-29T00:00:00Z', //2026年非閏年
+            '2100-02-29T00:00:00Z', //百年不閏
+            '2026-07-10T24:00:00Z',
+            '2026-07-10T19:60:00Z',
+            '2026-07-10T19:31:60.5Z',
+            '2026-07-10T19:31:01.1234567890Z', //小數10位
+            '2026-07-10T19:31:01.Z',
+            '2026-07-10T19:31:01',
+            '2026-07-10T19:31:01+00:00',
+        ]
+        for (let v of bads) {
+            assert.strictEqual(stamp(v), null, v)
+        }
+    })
+
+    it('D16 控制字元指U+0000~U+001F與U+007F: 含之者於文字欄使整列不合格、於市場名稱為無效; U+0080以後之字元照收並逐字保留', function() {
+        for (let c of [0x00, 0x1f, 0x7f]) {
+            let nm = `A - B${String.fromCharCode(c)}`
+            assert.strictEqual(rawToRow({ ...btc[0], market_and_exchange_names: nm }), null, String(c))
+            assert.throws(() => parseMarket(nm, true), /^Error: invalid market: /, String(c))
+        }
+        for (let c of [0x80, 0x9f]) {
+            let nm = `A - B${String.fromCharCode(c)}`
+            assert.strictEqual(rawToRow({ ...btc[0], market_and_exchange_names: nm }).market, nm, String(c))
+            assert.deepStrictEqual(parseMarket(nm, true), { kind: 'name', name: nm }, String(c))
+        }
     })
 
     it('D11 年單位之本體之往返: 真實列經pickRaw(只取SOURCE_KEYS、依其次序; 去除:id、:version與未知之鍵)與serRaws, parseBody解回之列與rawToRow(原列)逐值相同(含逗號之市場名稱、被遮蔽之欄); 同內容同位元組', function() {

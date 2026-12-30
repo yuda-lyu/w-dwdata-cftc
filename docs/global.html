@@ -816,7 +816,7 @@ let saved = await wdd.readCot('./data', 'cme_btc', '133741')</code></pre>
 <dl class="details">
     
     <dt class="tag-description">Description:</dt>
-    <dd class="tag-description"><ul class="dummy"><li><p>檢測一般參數之根資料夾(必給；K2)：非空字串且不含NUL(wsemi之chkPath)，無效即拋其固定訊息(不帶輸入值)。</p></li></ul></dd>
+    <dd class="tag-description"><ul class="dummy"><li><p>檢測readCot之根資料夾(一般參數，必給；K2)：非空字串、不含NUL，且路徑本身與其任一段不為純空白(含全形空白等)(wsemi之chkPath之nonBlank)，無效即拋其固定訊息(不帶輸入值)。只供讀取，故不檢Windows之保留裝置名與結尾之點、空白(寫入之opt.fdData由w-dwdata-source之readFdWrite檢測)。</p></li></ul></dd>
     
 
     
@@ -951,13 +951,13 @@ let saved = await wdd.readCot('./data', 'cme_btc', '133741')</code></pre>
 <dl class="details">
     
     <dt class="tag-description">Description:</dt>
-    <dd class="tag-description"><ul class="dummy"><li><p>市場一覽之回應之分類(內部使用)：須為陣列、筆數小於limit(等於即可能被截斷)、各項之代號為6個英數字或加號、市場名稱為非空字串、d0與d1為報告日、n為正整數字串；合格回傳 { kind: 'ok', result: [{ code, market, dateFrom, dateTo, n }] }，否則'invalidResponse'(重試)。</p></li></ul></dd>
+    <dd class="tag-description"><ul class="dummy"><li><p>市場一覽之回應之分類(內部使用)：須為陣列、各項之代號為6個英數字或加號、市場名稱為非空字串、d0與d1為報告日、n為正整數字串，不合者為'invalidResponse'(重試)；各項皆合而筆數達到limit者(可能被截斷)為 { kind: 'badRequest', code: 'limit' }——limit為使用端所給，重試亦必相同，故只送一次、不停抓同主機；其餘回傳 { kind: 'ok', result: [{ code, market, dateFrom, dateTo, n }] }。</p></li></ul></dd>
     
 
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="query.mjs.html">query.mjs</a>, <a href="query.mjs.html#line155">line 155</a>
+        <a href="query.mjs.html">query.mjs</a>, <a href="query.mjs.html#line158">line 158</a>
     </li></ul></dd>
     
 
@@ -1115,7 +1115,7 @@ let saved = await wdd.readCot('./data', 'cme_btc', '133741')</code></pre>
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="query.mjs.html">query.mjs</a>, <a href="query.mjs.html#line132">line 132</a>
+        <a href="query.mjs.html">query.mjs</a>, <a href="query.mjs.html#line135">line 135</a>
     </li></ul></dd>
     
 
@@ -1273,7 +1273,7 @@ let saved = await wdd.readCot('./data', 'cme_btc', '133741')</code></pre>
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="query.mjs.html">query.mjs</a>, <a href="query.mjs.html#line181">line 181</a>
+        <a href="query.mjs.html">query.mjs</a>, <a href="query.mjs.html#line187">line 187</a>
     </li></ul></dd>
     
 
@@ -1482,7 +1482,7 @@ let saved = await wdd.readCot('./data', 'cme_btc', '133741')</code></pre>
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="query.mjs.html">query.mjs</a>, <a href="query.mjs.html#line109">line 109</a>
+        <a href="query.mjs.html">query.mjs</a>, <a href="query.mjs.html#line112">line 112</a>
     </li></ul></dd>
     
 
@@ -1746,7 +1746,7 @@ let saved = await wdd.readCot('./data', 'cme_btc', '133741')</code></pre>
                 </td>
             
 
-            <td class="description last"><p>市場：CFTC契約代碼(6個英數字或加號，如'133741'為芝商所比特幣期貨)，或市場名稱market_and_exchange_names(逐字，如'BITCOIN - CHICAGO MERCANTILE EXCHANGE'；同一報告日只能有一列)</p></td>
+            <td class="description last"><p>市場：CFTC契約代碼(6個英數字或加號，如'133741'為芝商所比特幣期貨)，或市場名稱market_and_exchange_names(逐字，如'BITCOIN - CHICAGO MERCANTILE EXCHANGE'；至多200字元，不含控制字元U+0000～U+001F與U+007F；同一報告日只能有一列)</p></td>
         </tr>
 
     
@@ -2405,7 +2405,7 @@ let saved = await wdd.readCot('./data', 'cme_btc', '133741')</code></pre>
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="datasets.mjs.html">datasets.mjs</a>, <a href="datasets.mjs.html#line285">line 285</a>
+        <a href="datasets.mjs.html">datasets.mjs</a>, <a href="datasets.mjs.html#line291">line 291</a>
     </li></ul></dd>
     
 
@@ -3147,7 +3147,7 @@ let saved = await wdd.readCot('./data', 'cme_btc', '133741')</code></pre>
                 </td>
             
 
-            <td class="description last"><p>設定參數(opt.like為市場名稱之子字串，不分大小寫，只收英數字、空格、句點、&amp;與連字號，如'BITCOIN'；其餘同downloadCot)</p></td>
+            <td class="description last"><p>設定參數(opt.like為市場名稱之子字串，不分大小寫，只收英數字、空格、句點、&amp;與連字號，如'BITCOIN'；opt.limit為市場數之上限，須大於符合之市場數；其餘同downloadCot)</p></td>
         </tr>
 
     
@@ -3173,7 +3173,7 @@ let saved = await wdd.readCot('./data', 'cme_btc', '133741')</code></pre>
 
         
 <div class="param-desc">
-    <p>resolve回傳 <a href="%E4%BE%9D%E4%BB%A3%E8%99%9F%E3%80%81%E9%A6%96%E6%97%A5%E9%81%9E%E5%A2%9E">{ code, market, dateFrom, dateTo, n }</a>；請求重試後仍失敗或回應不合格(含筆數達opt.limit而可能被截斷)時為undefined</p>
+    <p>resolve回傳 <a href="%E4%BE%9D%E4%BB%A3%E8%99%9F%E3%80%81%E9%A6%96%E6%97%A5%E9%81%9E%E5%A2%9E">{ code, market, dateFrom, dateTo, n }</a>；請求重試後仍失敗或回應不合格時為undefined；市場數達到opt.limit(可能被截斷)時亦為undefined——只送一次、不重試、不停抓同主機，紀錄寫明opt.limit太小</p>
 </div>
 
 
@@ -3607,7 +3607,7 @@ let saved = await wdd.readCot('./data', 'cme_btc', '133741')</code></pre>
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="datasets.mjs.html">datasets.mjs</a>, <a href="datasets.mjs.html#line238">line 238</a>
+        <a href="datasets.mjs.html">datasets.mjs</a>, <a href="datasets.mjs.html#line244">line 244</a>
     </li></ul></dd>
     
 
@@ -3810,13 +3810,13 @@ let saved = await wdd.readCot('./data', 'cme_btc', '133741')</code></pre>
 <dl class="details">
     
     <dt class="tag-description">Description:</dt>
-    <dd class="tag-description"><ul class="dummy"><li><p>解析市場之指定(內部使用)：6個英數字或加號者為CFTC契約代碼(轉大寫)；含' - '者(allowName為true時)為市場名稱(market_and_exchange_names，逐字比對，如'BITCOIN - CHICAGO MERCANTILE EXCHANGE')；其餘不合格。訊息固定、不帶輸入值。</p></li></ul></dd>
+    <dd class="tag-description"><ul class="dummy"><li><p>解析市場之指定(內部使用)：6個英數字或加號者為CFTC契約代碼(轉大寫)；含' - '者(allowName為true時)為市場名稱(market_and_exchange_names，逐字比對，如'BITCOIN - CHICAGO MERCANTILE EXCHANGE'；至多200字元，不含控制字元U+0000～U+001F與U+007F)；其餘不合格。訊息固定、不帶輸入值。</p></li></ul></dd>
     
 
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="datasets.mjs.html">datasets.mjs</a>, <a href="datasets.mjs.html#line295">line 295</a>
+        <a href="datasets.mjs.html">datasets.mjs</a>, <a href="datasets.mjs.html#line301">line 301</a>
     </li></ul></dd>
     
 
@@ -3998,7 +3998,7 @@ let saved = await wdd.readCot('./data', 'cme_btc', '133741')</code></pre>
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="datasets.mjs.html">datasets.mjs</a>, <a href="datasets.mjs.html#line210">line 210</a>
+        <a href="datasets.mjs.html">datasets.mjs</a>, <a href="datasets.mjs.html#line216">line 216</a>
     </li></ul></dd>
     
 
@@ -4150,13 +4150,13 @@ let saved = await wdd.readCot('./data', 'cme_btc', '133741')</code></pre>
 <dl class="details">
     
     <dt class="tag-description">Description:</dt>
-    <dd class="tag-description"><ul class="dummy"><li><p>來源之一列轉為回傳之列(內部使用)。必要之文字欄(date、code、market、id)須為合格之字串：date為'YYYY-MM-DDT00:00:00.000'(存在之曆日)、code為6個英數字或加號、其餘為非空字串；任一文字欄含控制字元即不合格。非必要之文字欄未給或空字串為null。數值欄以toNum轉換(未給、空字串與無法轉者為null)。createdAt與updatedAt為Socrata之系統欄位，不是ISO 8601 UTC之字串者為null。來源多出之鍵略過。</p></li></ul></dd>
+    <dd class="tag-description"><ul class="dummy"><li><p>來源之一列轉為回傳之列(內部使用)。必要之文字欄(date、code、market、id)須為合格之字串：date為'YYYY-MM-DDT00:00:00.000'(存在之曆日)、code為6個英數字或加號、其餘為非空字串；任一文字欄含控制字元(指U+0000～U+001F與U+007F；其他字元照收並保留)即不合格。非必要之文字欄未給或空字串為null。數值欄以toNum轉換(未給、空字串、無法轉與超出可表示之範圍者為null)。createdAt與updatedAt為Socrata之系統欄位，不是ISO 8601 UTC之字串，或其日期、時分秒不存在(如2月30日、25時)者為null。來源多出之鍵略過。</p></li></ul></dd>
     
 
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="datasets.mjs.html">datasets.mjs</a>, <a href="datasets.mjs.html#line153">line 153</a>
+        <a href="datasets.mjs.html">datasets.mjs</a>, <a href="datasets.mjs.html#line159">line 159</a>
     </li></ul></dd>
     
 
@@ -4311,8 +4311,8 @@ let saved = await wdd.readCot('./data', 'cme_btc', '133741')</code></pre>
 <dl class="details">
     
     <dt class="tag-description">Description:</dt>
-    <dd class="tag-description"><ul class="dummy"><li><p>讀取已存之持倉報告(不連網、不寫檔；非同步逐檔讀取)：saveCot所存之各年，依opt.dayStart、opt.dayEnd裁切，各列另加公布日之估算(releaseDate、releaseAt)。
-參數之處置：fdData、name、code為一般參數(必給，無效即reject)；opt給了而非一般物件即reject；opt.dataset、opt.dayStart、opt.dayEnd給了而無效即reject。</p></li></ul></dd>
+    <dd class="tag-description"><ul class="dummy"><li><p>讀取已存之持倉報告(不連網、不寫檔；非同步逐檔讀取)：saveCot所存之各年，依opt.dayStart、opt.dayEnd裁切(只讀取並檢核範圍內之年檔)，各列另加公布日之估算(releaseDate、releaseAt)。
+參數之處置：fdData、name、code為一般參數(必給，無效即reject)；opt給了而非一般物件即reject；opt.dataset、opt.dayStart、opt.dayEnd給了而無效即reject；opt.proxy只對會連網之函數有意義，此函數不讀(給了不影響結果)。</p></li></ul></dd>
     
 
     
@@ -4423,7 +4423,7 @@ let saved = await wdd.readCot('./data', 'cme_btc', '133741')</code></pre>
                 </td>
             
 
-            <td class="description last"><p>儲存的根資料夾路徑(同saveCot之opt.fdData)</p></td>
+            <td class="description last"><p>儲存的根資料夾路徑(同saveCot之opt.fdData；非空字串、不含NUL、路徑本身與其任一段不為純空白)</p></td>
         </tr>
 
     
@@ -4561,7 +4561,7 @@ let saved = await wdd.readCot('./data', 'cme_btc', '133741')</code></pre>
 
         
 <div class="param-desc">
-    <p>resolve回傳各列(依報告日遞增)；資料夾不存在時為空陣列；任一年檔不合格(損壞、寫到一半〔含只剩本體〕、非saveCot所寫)即reject固定訊息(含年，不含路徑；以saveCot再存即補回)</p>
+    <p>resolve回傳各列(依報告日遞增)；資料夾不存在時為空陣列；範圍內任一年檔不合格(損壞、寫到一半〔含只剩本體〕、非saveCot所寫)即reject固定訊息(含年，不含路徑；以saveCot再存即補回)</p>
 </div>
 
 
@@ -4917,7 +4917,7 @@ let saved = await wdd.readCot('./data', 'cme_btc', '133741')</code></pre>
 <dl class="details">
     
     <dt class="tag-description">Description:</dt>
-    <dd class="tag-description"><ul class="dummy"><li><p>讀取opt.limit(每頁筆數，執行參數；K3)：100~50000之整數(接受數字字串)，未給或無效改用5000(opt.debug時警告)。</p></li></ul></dd>
+    <dd class="tag-description"><ul class="dummy"><li><p>讀取opt.limit(每頁筆數，於listMarkets為市場數之上限；執行參數；K3)：100~50000之整數(接受數字字串)，未給或無效改用5000(opt.debug時警告)。</p></li></ul></dd>
     
 
     
@@ -5281,7 +5281,7 @@ let saved = await wdd.readCot('./data', 'cme_btc', '133741')</code></pre>
 <dl class="details">
     
     <dt class="tag-description">Description:</dt>
-    <dd class="tag-description"><ul class="dummy"><li><p>讀取readCot之設定(不連網、不寫檔)：opt本身(V4)、opt.dataset、opt.dayStart與opt.dayEnd(嚴格鍵)。</p></li></ul></dd>
+    <dd class="tag-description"><ul class="dummy"><li><p>讀取readCot之設定(不連網、不寫檔)：opt本身(V4)、opt.dataset、opt.dayStart與opt.dayEnd(嚴格鍵)。opt.proxy只對會連網之入口有意義，此處不讀。</p></li></ul></dd>
     
 
     
@@ -6081,8 +6081,8 @@ let saved = await wdd.readCot('./data', 'cme_btc', '133741')</code></pre>
 <dl class="details">
     
     <dt class="tag-description">Description:</dt>
-    <dd class="tag-description"><ul class="dummy"><li><p>下載並儲存一個市場之持倉報告(每年一個單位，可續抓、補抓)。經w-dwdata-source之單位迴圈：每輪先以一個請求取該市場各年之列數，列出應有之年(市場最早之年或opt.dayStart之年起，至今年或opt.dayEnd之年)；已存且合格之年略過(中間之年檔缺少、損壞或寫到一半者重取)，開放中之年每輪重取——某年之最後一份報告之估算公布時刻加opt.timeGrace(界線)之前為開放中；已存之檔取得於界線之前者，界線之後仍確認重取(內容不變只更新表頭)；相鄰之須取之年以一個查詢取得；新回應以報告日為鍵與舊檔合併(同日以新值為準並計入changed，舊有而新回應沒有之報告日保留並記入notInResponse，不自動刪除)；某年失敗只該年失敗、續處理他年。
-回應不完整(某年之列數少於各年列數之查詢所示)、有列而各年列數之查詢無該年、逐列檢核不合格(缺必要欄、格式不符、報告日超出或倒退、代號不符、同一報告日兩列)者該年記入failed(kind為'invalid')且不寫；代號於此資料集無任何列者記入failed(kind為'marketNotFound')；已存之檔無法解析而本輪來源無該年之資料者不覆寫，記入failed(kind為'unrepaired')。
+    <dd class="tag-description"><ul class="dummy"><li><p>下載並儲存一個市場之持倉報告(每年一個單位，可續抓、補抓)。經w-dwdata-source之單位迴圈：每輪先以一個請求取該市場各年之列數，列出應有之年(市場最早之年或opt.dayStart之年起，至今年或opt.dayEnd之年)；已存且合格之年略過(中間之年檔缺少、損壞或寫到一半者重取)，開放中之年每輪重取——某年之最後一份報告之估算公布時刻加opt.timeGrace(界線)之前為開放中；已存之檔取得於界線之前者，界線之後仍確認重取(內容不變只更新表頭)；相鄰之須取之年以一個查詢取得；新回應以報告日為鍵與舊檔合併(同日以新值為準並計入changed，舊有而新回應沒有之報告日保留並記入notInResponse，不自動刪除，其後各輪仍重取並回報)；某年失敗只該年失敗、續處理他年。
+回應不完整(某年之列數少於各年列數之查詢所示)、有列而各年列數之查詢無該年、逐列檢核不合格(缺必要欄、格式不符、報告日超出或倒退、代號不符、同一報告日兩列)者該年記入failed(kind為'invalid')且不寫；代號於此資料集無任何列者記入failed(kind為'marketNotFound')；已存之檔不合格(損壞、只剩本體或表頭、雜湊或端點不符；不論本體可否解析)而本輪來源無該年之資料者不覆寫，記入failed(kind為'unrepaired')；已存之檔合格而來源整年無該年之資料者(含今年)保留舊檔，記入notInResponse(status為'anomaly')。
 參數之處置(dspec〈輸入參數之檢測機制〉)：name、code為一般參數(必給，無效即reject)；opt給了而非一般物件即reject(V4)；opt.dataset、opt.endpoint、opt.fdData、opt.dayStart、opt.dayEnd、opt.refetchDays、opt.refetchRecent、opt.recheckMissing給了而無效即reject，opt.proxy給了即reject；執行參數(opt.limit、retryTimes、timeRetry、timeRetryMax、timeRequest、timeRequestGap、netFailTimes、timeGrace、userAgent、useShowLog、onTrace、debug、funLog)無效改用預設(opt.debug時警告)。皆先於任何連網、建夾、寫檔；訊息不帶輸入值。</p></li></ul></dd>
     
 
@@ -6373,7 +6373,7 @@ let saved = await wdd.readCot('./data', 'cme_btc', '133741')</code></pre>
                 </td>
             
 
-            <td class="description last"><p>儲存的根資料夾路徑；單位檔為 <fdData>/<name>/cftc/&lt;資料集&gt;/&lt;代號('+'換為'_')&gt;/&lt;年&gt;.body.gz 與 .head.json</p></td>
+            <td class="description last"><p>儲存的根資料夾路徑(非空字串、不含NUL、路徑本身與其任一段不為純空白〔含全形空白等〕；於Windows另不收任一段為不含副檔名之保留裝置名〔如con、nul〕或以點、空白結尾者；不合者於連網與建夾之前拒絕)；單位檔為 <fdData>/<name>/cftc/&lt;資料集&gt;/&lt;代號('+'換為'_')&gt;/&lt;年&gt;.body.gz 與 .head.json</p></td>
         </tr>
 
     
@@ -7000,7 +7000,7 @@ let saved = await wdd.readCot('./data', 'cme_btc', '133741')</code></pre>
 
         
 <div class="param-desc">
-    <p>resolve回傳w-dwdata-source之結果物件 { status, stopped, kind, httpStatus, attempts, halted, haltedKeys, haltedSources, datasets, fd, nSaved, nMarked, nSkipped, nUnchanged, nPending, first, last, added, changed, failed, missing, shrunk, notInResponse, unavailable }(單位鍵為年；fd與haltedKeys含路徑與主機，勿整份印入紀錄)</p>
+    <p>resolve回傳w-dwdata-source之結果物件 { status, stopped, kind, httpStatus, attempts, halted, haltedKeys, haltedSources, datasets, fd, nSaved, nMarked, nSkipped, nUnchanged, nPending, first, last, added, changed, failed, missing, shrunk, notInResponse, unavailable }(單位鍵為年；first與last為本輪寫入資料之年中最早與最晚者，沒有者為null；fd與haltedKeys含路徑與主機，勿整份印入紀錄)</p>
 </div>
 
 
@@ -7043,7 +7043,7 @@ let saved = await wdd.readCot('./data', 'cme_btc', '133741')</code></pre>
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="datasets.mjs.html">datasets.mjs</a>, <a href="datasets.mjs.html#line228">line 228</a>
+        <a href="datasets.mjs.html">datasets.mjs</a>, <a href="datasets.mjs.html#line234">line 234</a>
     </li></ul></dd>
     
 
@@ -7195,7 +7195,7 @@ let saved = await wdd.readCot('./data', 'cme_btc', '133741')</code></pre>
 <dl class="details">
     
     <dt class="tag-description">Description:</dt>
-    <dd class="tag-description"><ul class="dummy"><li><p>建立定時同步之任務(工廠：建立時即檢測name、code、opt，無效即同步拋錯而不建立計時器，並取opt之快照)。run()先排下一輪再立即執行一輪saveCot(預設每6小時；某輪未結束時到點之下一輪略過)；stop()取消計時器，進行中之輪於下一個請求或單位前停止，其後不再呼叫opt.onTrace。
+    <dd class="tag-description"><ul class="dummy"><li><p>建立定時同步之任務(工廠：建立時即檢測name、code、opt，無效即同步拋錯而不建立計時器，並取opt之快照)。run()先排下一輪再立即執行一輪saveCot(預設每6小時；某輪未結束時到點之下一輪略過)；stop()取消計時器，進行中之輪於下一個請求或單位前停止，其後不再呼叫opt.onTrace。於'syncDone'之回調內呼叫run()者立即開新一輪(於回調內無條件呼叫者會連續執行不停)；stop()之後、前一輪尚未結束時再run()者，新一輪於前一輪結束後立即開始，兩輪不並行。
 每輪之事件經opt.onTrace交出：'syncRun'(n)、'syncDone'(n、status、kind)、'syncSkip'(n)，及saveCot之unit、halt與請求之事件；某輪失敗只印固定詞彙與錯誤之種類。</p></li></ul></dd>
     
 
@@ -7791,7 +7791,7 @@ let saved = await wdd.readCot('./data', 'cme_btc', '133741')</code></pre>
 <br class="clear">
 
 <footer>
-    Documentation generated by <a href="https://github.com/jsdoc3/jsdoc">JSDoc 4.0.5</a> on Mon Dec 28 2026 07:37:29 GMT+0800 (台北標準時間) using the <a href="https://github.com/clenemt/docdash">docdash</a> theme.
+    Documentation generated by <a href="https://github.com/jsdoc3/jsdoc">JSDoc 4.0.5</a> on Wed Dec 30 2026 22:43:47 GMT+0800 (台北標準時間) using the <a href="https://github.com/clenemt/docdash">docdash</a> theme.
 </footer>
 
 <script>prettyPrint();</script>

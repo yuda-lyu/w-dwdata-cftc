@@ -11,9 +11,10 @@
 - **資料集**:`tff`(TFF - Futures Only,`gpe5-46if`)、`tffCombined`(TFF - Combined,`yw9f-hn96`).
 - **入口**:`downloadCot`、`saveCot`、`syncCot`、`readCot`、`listMarkets`、`getRelease`.
 - **市場之指定**:契約代碼(6個英數字或加號,不分大小寫;含`+`者)、市場名稱(只`downloadCot`).
+- **資料根目錄**:一般、純空白(半形、全形)、含純空白之段、Windows保留裝置名、以點或空白結尾之段、同一資料夾之不同寫法.
 - **單位(年)之既有狀態**:不存在、合格、只剩本體或表頭、本體損壞、雜湊或端點不符、記號(`unconfirmed`)、無法讀取(底層`readError`).
 - **單位之開放**(界線 = 該年最後一份報告之估算公布時刻加`timeGrace`):界線之前(今年、去年至界線)、界線之後而已存之檔取得於界線之前、界線之後而已存之檔取得於界線之時或之後(關閉)、界線之後而無合格之檔.
-- **回應**:合格(空、一頁、滿頁、多頁、跨頁重複)、各年列數(空、合格、不合格、缺某年而列有該年)、HTTP(2xx、400、404、429、5xx)、連線中斷、形狀不合格、逐列不合格(缺必要欄、報告日超出請求或倒退、代號或名稱不符、同一報告日兩列、跨頁同識別內容不同)、列數少於各年之列數(不完整).
+- **回應**:合格(空、一頁、滿頁、多頁、跨頁重複)、各年列數(空、合格、不合格、缺某年而列有該年)、HTTP(2xx、400、404、429、5xx)、連線中斷、形狀不合格、逐列不合格(缺必要欄、報告日超出請求或倒退、代號或名稱不符、同一報告日兩列、跨頁同識別內容不同)、列數少於各年之列數(不完整)、整年消失(過去之年、今年)、市場一覽之筆數達`limit`.
 
 ## 規則
 
@@ -26,10 +27,11 @@
 
 ### CF-OPT 參數之檢測(單一擁有者:`src/opts.mjs`;讀取經w-dwdata-source之opts)
 
-- dspec〈輸入參數之檢測機制〉:一般參數(`market`、`dateStart`、`name`、`code`、`readCot`之`fdData`)必給,無效即拒(K2);`dateEnd`為帶預設之位置參數(未給為取至最新,給了即檢);opt本身給了而非一般物件即拒(V4丙,`rejectOpt`);嚴格鍵給了而無效即拒、不改用預設:`opt.proxy`(給了即拒,§11第655行是否連網)、`opt.endpoint`(下載來源,第655行)、`opt.dataset`(資料口徑,第656行)、`opt.fdData`(寫入目標,第660行)、`opt.dayStart`/`opt.dayEnd`(資料範圍)、`opt.refetchDays`/`refetchRecent`/`recheckMissing`、`opt.like`(取哪些);執行參數無效改用預設(K3、V5;`opt.debug`時經`opt.funLog`或`console.warn`警告,不含值).每鍵只讀一次之快照(V11);訊息`invalid <名稱>: must ...`(V19)、不帶輸入值(V20);全部檢測先於任何連網、建夾、寫檔(V17);Promise之入口reject,`syncCot`(工廠)與`getRelease`同步拋(V16).
+- dspec〈輸入參數之檢測機制〉:一般參數(`market`、`dateStart`、`name`、`code`、`readCot`之`fdData`)必給,無效即拒(K2);`dateEnd`為帶預設之位置參數(未給為取至最新,給了即檢);opt本身給了而非一般物件即拒(V4丙,`rejectOpt`);嚴格鍵給了而無效即拒、不改用預設:`opt.proxy`(會連網之四個函數給了即拒,§11第655行是否連網;`readCot`不連網,不讀此鍵)、`opt.endpoint`(下載來源,第655行)、`opt.dataset`(資料口徑,第656行)、`opt.fdData`(寫入目標,第660行)、`opt.dayStart`/`opt.dayEnd`(資料範圍)、`opt.refetchDays`/`refetchRecent`/`recheckMissing`、`opt.like`(取哪些);執行參數無效改用預設(K3、V5;`opt.debug`時經`opt.funLog`或`console.warn`警告,不含值).每鍵只讀一次之快照(V11);訊息`invalid <名稱>: must ...`(V19)、不帶輸入值(V20);全部檢測先於任何連網、建夾、寫檔(V17);Promise之入口reject,`syncCot`(工廠)與`getRelease`同步拋(V16).
 - 預設(來源所給):`timeRequestGap` 1000、`timeRequest` 60000、`timeGrace` 60日、不送User-Agent、`limit` 5000(100~50000)、`timeSyncInterval` 6小時.
+- 資料根目錄之內容:`saveCot`、`syncCot`之`opt.fdData`由底層檢(`nonBlank`、`winName`:非純空白、不含純空白之段、於Windows不含保留裝置名〔不含副檔名者〕或以點、空白結尾之段),先於連網與建夾;`readCot`之`fdData`在`checkFdData`只帶`nonBlank`,不帶`winName`(刻意不套:只供讀取之路徑,同底層帳本SRC-PATH-1;此類夾不存在即回`[]`).`readCot`自檢而不留給底層,使訊息之名稱為`fdData`.盤點:`src/`內搜`chkPath`,站點僅`opts.mjs`之`checkFdData`.
 - `timeGrace`之範圍由底層定(w-dwdata-source ≥ 1.0.2:非負安全整數;負值改用預設);預設由本套件給(`RUN_DEFAULTS`).
-- 測試:`api-entrances` E2~E9;`api-download` A13;`api-save` V2(大於24.8日者照用).
+- 測試:`api-entrances` E2~E12;`api-download` A13;`api-save` V2(大於24.8日者照用).
 
 ### CF-REL 公布日之估算(單一擁有者:`src/release.mjs`)
 
@@ -58,7 +60,9 @@
 ### CF-ROW 列之欄位與解析(單一擁有者:`src/datasets.mjs`)
 
 - 來源90欄各對應恰一個回傳之鍵(74數值、16文字)加`:created_at`、`:updated_at`(共92欄);數值欄未給、空字串、無法轉者為`null`(不補值);文字欄去首尾空白,`market`逐字保留;必要欄`date`、`code`、`market`、`id`.讀取時另加`releaseDate`、`releaseAt`.
-- 測試:`unit-datasets` D1~D10.
+- 數值欄之結果一律為有限數或`null`(寫法合格而超出可表示之範圍者為`null`);`createdAt`、`updatedAt`之日期與時分秒皆須真實存在(`istime`),否則為`null`(秒之小數至多9位,不收閏秒60).存檔保存來源之原值,判準改變不使既有存檔失效.
+- 控制字元(文字欄、市場名稱、代號之檢核)指U+0000~U+001F與U+007F(`reCtrl`);U+0080~U+009F照收並逐字保留.
+- 測試:`unit-datasets` D1~D10、D15、D16.
 
 ### CF-BODY 年單位之本體(單一擁有者:`src/datasets.mjs` pickRaw、serRaws、parseBody)
 
@@ -68,8 +72,8 @@
 
 ### CF-MKT 市場之指定與資料夾(單一擁有者:`src/datasets.mjs` parseMarket、folderOfCode)
 
-- 代號轉大寫;名稱須含` - `、至多200字元、無控制字元.資料夾名為代號之`+`換`_`(一對一).
-- 測試:`unit-datasets` D13、D14;`api-save` V12.
+- 代號轉大寫;名稱須含` - `、至多200字元、無控制字元(定義見CF-ROW).資料夾名為代號之`+`換`_`(一對一).
+- 測試:`unit-datasets` D13、D14、D16;`api-save` V12.
 
 ### CF-ADP 鉤子(單一擁有者:`src/cotAdapter.mjs`)
 
@@ -86,12 +90,13 @@
 ### CF-UNIT 年單位、補抓與失敗政策(G1、G2、G3、G13;由底層之單位迴圈執行,本套件之鉤子決定)
 
 - **G1**:中間之年缺少、只剩其一、損壞、內容不合者下輪重取該年(與相鄰之須取之年併為一個查詢).測試:`api-save` V3.
-- **G2**:過去之年回空寫記號`unconfirmed`並記入`missing`(其後略過且仍回報;`recheckMissing`重驗);今年回空不寫(`nPending`);代號於資料集無任何列為`failed`(`marketNotFound`),不當成已是最新.測試:`api-save` V4、V10;`api-download` A5.
+- **G2**:過去之年回空寫記號`unconfirmed`並記入`missing`(其後略過且仍回報;`recheckMissing`重驗);今年尚無存檔而回空者不寫(`nPending`);代號於資料集無任何列為`failed`(`marketNotFound`),不當成已是最新.測試:`api-save` V4、V10;`api-download` A5.
 - **G3**:某年之列不合格只該年失敗(`invalid`,不重試、不停抓;多年之查詢改逐年重取),某查詢之請求失敗只及其涵蓋之年,他年照常;下輪只重取失敗之年.頁之**形狀**不合格(非JSON、非陣列、超過`limit`、項非物件)屬端點異常,依底層之政策重試、用盡停抓同主機(刻意,不屬本條).測試:`api-save` V5、V5b、V5c、V6.
-- **G13**:新回應少了已存之週時保留舊列並記入`notInResponse`(`status`為`anomaly`),不自動刪除;同週值改變計入`changed`.開放中之年有`notInResponse`者表頭之取得時刻不前進(底層),故界線之後仍每輪重取並回報.測試:`api-save` V7、V19.
+- **G13**:新回應少了已存之週時保留舊列並記入`notInResponse`(`status`為`anomaly`),不自動刪除;同週值改變計入`changed`.開放中之年有`notInResponse`者表頭之取得時刻不前進(底層),故界線之後仍每輪重取並回報;補回遺失之表頭時舊鍵有缺席者亦同.已存之檔合格而整年自來源消失者(**含今年**)同樣記入`notInResponse`、`status`為`anomaly`、舊檔保留,不計`nPending`.測試:`api-save` V7、V19、V20、V21.
 - 續存:已存且已關閉之年略過(不請求、不寫),開放中之年每輪重取,內容不變不寫本體;界線之後之確認重取內容不變者只更新表頭(`refreshed`,計`nUnchanged`);`refetchRecent`、`refetchDays`強制重取.測試:`api-save` V2、V11、V16、V17.
-- 不合格之已存檔(底層):無法解析而本輪空回應者不寫記號、不動原檔,記`unrepaired`;只剩可解析之本體者作合併基準,過去之年空回應記`notInResponse`;讀取遇只剩本體者拒絕.測試:`api-save` V3、V4b.
-- 已知限制(本套件之列舉):應有之年自各年列數所見最早之年起,來源整年移除最早之年時舊檔保留而不重取、不回報;今年整年自來源消失時底層以`transient`計`nPending`(先於已存資料之判斷),不回報異常.
+- 不合格之已存檔(底層):不論本體可否解析,本輪空回應者一律不寫記號、不動原檔,記`unrepaired`(`status`為`failed`);有回應者,可解析之本體作合併基準;讀取遇只剩本體者拒絕.測試:`api-save` V3、V4b、V21.
+- 並行:同一行程內同一資料夾之存檔依序執行,以資料夾之實際位置判定(Windows之大小寫不同者為同一夾).測試:`api-save` V13、V22.
+- 已知限制(本套件之列舉):應有之年自各年列數所見最早之年起,來源整年移除最早之年時舊檔保留而不重取、不回報.
 
 ### CF-H1 回應之完整(單一擁有者:`src/cotAdapter.mjs` listUnits、buildYear)
 
@@ -112,13 +117,15 @@
 
 ### CF-MKTS 市場一覽(單一擁有者:`src/cot.mjs` listMarkets、`src/query.mjs`)
 
-- 單一請求(經底層之`createRequester`),依代號與名稱分組;`opt.like`轉大寫之子字串;筆數達`limit`視為可能截斷(不合格).
-- 測試:`api-markets` M1~M6.
+- 單一請求(經底層之`createRequester`),依代號與名稱分組;`opt.like`轉大寫之子字串;筆數達`limit`視為可能截斷,回`undefined`.
+- **達`limit`是使用端所給之值太小,不是來源異常**:分類為`badRequest`(`code`為`LIMIT_CODE`,即`limit`),只送一次、不重試、不停抓同主機,紀錄另加一句指明`opt.limit`.先驗形狀再比筆數:非陣列或有項不合者仍為`invalidResponse`(重試,用盡停抓).
+- 同形判定之刻意不同者:各年列數(`classifyYears`)之上限1000為內部常數,使用端改不了,達到即來源異常,留`invalidResponse`;各列之頁(`classifyRows`)筆數等於`limit`是滿頁而續取,超過才是端點未依`$limit`,留`invalidResponse`;整頁同一報告日之`overflow`只使該年`invalid`,不重試、不停抓.盤點:`git grep -n "limit" -- src/query.mjs src/cotAdapter.mjs`.
+- 測試:`api-markets` M1~M8.
 
 ### CF-SYNC 同步(單一擁有者:`src/cot.mjs` syncCot;計時在w-dwdata-source之createSync)
 
-- 建立時檢測並取快照(無效即同步拋、不建計時器);`run`立即一輪,`stop`後不再呼叫觀察回調;`label`為`'cftc'`(不含資料名稱).
-- 測試:`api-save` V14(以底層之`test/tools/syncStop.mjs`之`stopAtSyncDone`於回調內停止).
+- 建立時檢測並取快照(無效即同步拋、不建計時器);`run`立即一輪,`stop`後不再呼叫觀察回調;`label`為`'cftc'`(不含資料名稱).於`syncDone`之回調內`run`者立即開新一輪;`stop`後前一輪未結束再`run`者,新一輪於其結束後開始,兩輪不並行(底層).
+- 測試:`api-save` V23、V14(以底層之`test/tools/syncStop.mjs`之`stopAtSyncDone`於回調內停止).
 
 ### CF-FIX 測試夾具與模擬來源
 
@@ -126,14 +133,15 @@
 
 ### CF-STD 標準檔
 
-- `package.json`(name、dependencies `w-dwdata-source ^1.0.4`、`wsemi ^1.9.98`〔`getDayOfWeek`、`getMonthNthDayOfWeek`、`date2dayTZ`、`time2msTZ`起於此版〕;scripts只`test`與`deploy`)、`script.txt`逐字同w-dwdata-binance、`toolg/`依dspec〈自有套件之發布與建置腳本〉(gDistRollup以`'./src'`、`'./dist'`,外部模組path、fs、zlib、crypto).dist內含w-dwdata-source與wsemi(非外部模組),升底層或wsemi後須重建dist.
+- `package.json`(name、dependencies `w-dwdata-source ^1.0.26`、`wsemi ^1.9.132`;scripts只`test`與`deploy`)、`script.txt`逐字同w-dwdata-binance、`toolg/`依dspec〈自有套件之發布與建置腳本〉(gDistRollup以`'./src'`、`'./dist'`,外部模組path、fs、zlib、crypto).dist內含w-dwdata-source與wsemi(非外部模組),升底層或wsemi後須重建dist.
 
 ## 破壞性變更紀錄
 
-- 1.0.4之後(尚未發布;星期與美東時鐘改用wsemi):六個公開函數之回傳不變(新舊逐日對拍1986~9999年,`getRelease`之回傳與訊息0差異);執行環境缺美東時區資料時,`getRelease`與未給迄日之`downloadCot`由`Intl`之`RangeError`改拋固定訊息.只深層匯入內部模組者:`src/dates.mjs`不再匯出`toMs`、`fromMs`、`weekday`;`src/etClock.mjs`不再匯出`etOffsetAt`,改匯出`etMsOf`;內部函數`releaseDateOf`遇`null`、數字、物件回`''`(原拋`TypeError`)、`isBusinessDay`遇不存在之日為`false`(原依進位後之星期),`isHoliday`遇年份部分非數字之字串為`false`(原拋`RangeError`);年份0~99之假日、最後一份報告與公布日改依正確星期;`etClock.dayOf`只收數字,非時刻或超出0000~9999拋固定訊息(原`RangeError`、非標準寫法之字串或把字串、`null`解讀為時刻)、年份0~99回四位年;`etClock.midnightOf`於1883-11-18(含)以前依地方平時(原拋錯);`withRelease`對不是存在之日者一律拋錯;相依需`wsemi ≥ 1.9.98`.
+- 晚於1.0.23(外審之修正與改用w-dwdata-source 1.0.26):`listMarkets`筆數達`limit`由重試後停抓改為只送一次、不停抓(`kind[badRequest]`、`code[limit]`);數值溢位由`Infinity`改`null`;`createdAt`、`updatedAt`之日期或時刻不存在者由原樣回傳改`null`;資料根目錄純空白或含純空白之段者拒絕,寫入者於Windows另拒保留裝置名與以點、空白結尾之段;`name`為全形空白等者拒絕;底層帶來者:不合格之檔而來源無資料一律`unrepaired`(原本體可解析者為`notInResponse`)、補回表頭而舊鍵缺席者每輪重取並回報、`syncDone`之回調內`run`立即開新一輪、`stop`後未結束再`run`不再送`syncSkip`、`attempt`與`syncRun`之回調內停止即不送出.使用端之改法見README〈Breaking changes〉.
+- 晚於1.0.4(星期與美東時鐘改用wsemi):六個公開函數之回傳不變(新舊逐日對拍1986~9999年,`getRelease`之回傳與訊息0差異);執行環境缺美東時區資料時,`getRelease`與未給迄日之`downloadCot`由`Intl`之`RangeError`改拋固定訊息.只深層匯入內部模組者:`src/dates.mjs`不再匯出`toMs`、`fromMs`、`weekday`;`src/etClock.mjs`不再匯出`etOffsetAt`,改匯出`etMsOf`;內部函數`releaseDateOf`遇`null`、數字、物件回`''`(原拋`TypeError`)、`isBusinessDay`遇不存在之日為`false`(原依進位後之星期),`isHoliday`遇年份部分非數字之字串為`false`(原拋`RangeError`);年份0~99之假日、最後一份報告與公布日改依正確星期;`etClock.dayOf`只收數字,非時刻或超出0000~9999拋固定訊息(原`RangeError`、非標準寫法之字串或把字串、`null`解讀為時刻)、年份0~99回四位年;`etClock.midnightOf`於1883-11-18(含)以前依地方平時(原拋錯);`withRelease`對不是存在之日者一律拋錯;相依需`wsemi ≥ 1.9.98`.
 - 1.0.4(日期處理改用wsemi):`getRelease`對西曆9999-12-27 ~ 12-31之日期原永不返回,現拋`invalid date: must be 9999-12-24 or earlier`;`src/dates.mjs`不再匯出`addDays`(內部模組);內部函數`releaseDateOf`、`lastReportDateOf`遇無效或超界之輸入回`''`(原照算或拋`RangeError`);相依需`wsemi ≥ 1.9.97`.公開函數於1986-01-01 ~ 9999-12-25之回傳不變(新舊逐日對拍0差異).
-- 1.0.1之後(尚未發布;改用w-dwdata-source 1.0.2之調適):`failed`每筆多`request`;不合格之舊檔而來源無資料者`unrepaired`(原為寫記號);`readCot`遇只剩本體之年拒絕(原為略過該年);`downloadCot`逐列不合之紀錄`kind[invalid]`(原`obtainError`);界線內存過之年於界線之後多重取一次(只更新表頭或補週);各年列數缺某年而有列者`invalid`(原照存);`opt.timeGrace`可大於約24.8日.
-- 1.0.0(首版):相對於提案之原型(未發布)——存檔由每年一個CSV改為w-dwdata-source之年單位(`<年>.body.gz`、`.head.json`,位置加`cftc/`一段);`readCot`改非同步;`saveCot`之回傳改為底層之結果物件;`syncCot`之事件改為底層之`syncRun`、`syncDone`、`syncSkip`;`opt.dayStart`之預設由2006-01-01改為市場最早之年.
+- 晚於1.0.1(改用w-dwdata-source 1.0.2之調適):`failed`每筆多`request`;不合格之舊檔而來源無資料者`unrepaired`(原為寫記號);`readCot`遇只剩本體之年拒絕(原為略過該年);`downloadCot`逐列不合之紀錄`kind[invalid]`(原`obtainError`);界線內存過之年於界線之後多重取一次(只更新表頭或補週);各年列數缺某年而有列者`invalid`(原照存);`opt.timeGrace`可大於約24.8日.
+- 1.0.0(首版):相對於提案之原型——存檔由每年一個CSV改為w-dwdata-source之年單位(`<年>.body.gz`、`.head.json`,位置加`cftc/`一段);`readCot`改非同步;`saveCot`之回傳改為底層之結果物件;`syncCot`之事件改為底層之`syncRun`、`syncDone`、`syncSkip`;`opt.dayStart`之預設由2006-01-01改為市場最早之年.
 
 ## 變異驗證(鑑別力)
 

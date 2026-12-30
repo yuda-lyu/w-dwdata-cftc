@@ -42,7 +42,7 @@ let readDataset = (rd) => rd.strict('dataset', 'tff', isDatasetKey, 'one of \'tf
 
 
 /**
- * 讀取opt.limit(每頁筆數，執行參數；K3)：100~50000之整數(接受數字字串)，未給或無效改用5000(opt.debug時警告)。
+ * 讀取opt.limit(每頁筆數，於listMarkets為市場數之上限；執行參數；K3)：100~50000之整數(接受數字字串)，未給或無效改用5000(opt.debug時警告)。
  *
  * @function readLimit
  * @param {Function} rd - readerOf之回傳
@@ -72,13 +72,13 @@ let checkCode = (code) => parseMarket(code, false).code
 
 
 /**
- * 檢測一般參數之根資料夾(必給；K2)：非空字串且不含NUL(wsemi之chkPath)，無效即拋其固定訊息(不帶輸入值)。
+ * 檢測readCot之根資料夾(一般參數，必給；K2)：非空字串、不含NUL，且路徑本身與其任一段不為純空白(含全形空白等)(wsemi之chkPath之nonBlank)，無效即拋其固定訊息(不帶輸入值)。只供讀取，故不檢Windows之保留裝置名與結尾之點、空白(寫入之opt.fdData由w-dwdata-source之readFdWrite檢測)。
  *
  * @function checkFdData
  * @param {*} fdData - 根資料夾路徑
  */
 let checkFdData = (fdData) => {
-    let msg = chkPath(fdData, 'fdData')
+    let msg = chkPath(fdData, 'fdData', { nonBlank: true })
     if (msg !== '') {
         throw new Error(msg)
     }
@@ -161,7 +161,7 @@ let readNetSettings = (fn, opt, withLike) => {
 
 
 /**
- * 讀取readCot之設定(不連網、不寫檔)：opt本身(V4)、opt.dataset、opt.dayStart與opt.dayEnd(嚴格鍵)。
+ * 讀取readCot之設定(不連網、不寫檔)：opt本身(V4)、opt.dataset、opt.dayStart與opt.dayEnd(嚴格鍵)。opt.proxy只對會連網之入口有意義，此處不讀。
  *
  * @function readReadSettings
  * @param {*} opt - 設定參數
