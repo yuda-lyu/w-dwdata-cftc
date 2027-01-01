@@ -271,10 +271,14 @@ npm test
 | `unit-adapter` | 7 | 鉤子之契約(w-dwdata-source 之 `checkAdapterContract`)、年鍵、開放中之年(含已存之取得時刻)、空回應之分類、各年列數之列舉、相鄰之年一請求與其取得時刻、計數缺值、逐列不合之請求序號 |
 | `api-save` | 26 | 首存、續存、G1 補回、G2 空回應、不合格之舊檔不覆寫、G3 單年失敗不停、G13 不刪舊列、H1 不完整不當成功、分頁、代號不存在、重取、`+` 代號與 `tffCombined`、並行、同步、真實回應之往返、界線之後之確認重取(注入之牆鐘)、今年整年自來源消失、只剩本體之年、不同寫法之同一資料夾、同步之重新開始 |
 | `api-download` | 14 | 請求之內容、資料集、市場名稱、起迄、無資料與市場不存在、分頁、overflow/duplicate/idConflict、5xx、400/404、形狀與逐列不合格、連線中斷、429 停抓、執行參數、進度紀錄 |
-| `api-entrances` | 12 | 各入口之參數檢測(先於連網與建夾、訊息不帶值)、資料根目錄之純空白與 Windows 不可用之名稱、opt 本身、嚴格鍵、只讀自有屬性、執行參數之預設與警告、`getRelease`、`timeGrace` 之預設與範圍 |
+| `api-entrances` | 13 | 各入口之參數檢測(先於連網與建夾、訊息不帶值)、資料根目錄之純空白與 Windows 不可用之名稱、opt 本身、嚴格鍵、只讀自有屬性、執行參數之預設與警告、`getRelease`、`timeGrace` 之預設與範圍 |
 | `api-markets` | 8 | 市場一覽之請求、`like`、回傳、無符合、不合格之回應、HTTP 之分類、市場數達到 `limit` 者只送一次而不停抓 |
 
 ## Breaking changes
+
+### 晚於 1.0.24 之版本
+
+- **`readCot` 之資料根目錄由底層拒絕時,訊息之名稱改為 `fdData`**(隨 `w-dwdata-source` 1.0.28):只見於 `fdData` 為相對路徑而工作目錄含純空白之路徑段者,改前為 `invalid ctx.root: must not contain a blank path segment`,改後為 `invalid fdData: …`。怎麼改:比對該訊息者改用新字串;其餘不須改動。
 
 ### 晚於 1.0.23 之版本
 

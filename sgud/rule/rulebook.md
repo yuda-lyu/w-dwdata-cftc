@@ -29,9 +29,9 @@
 
 - dspec〈輸入參數之檢測機制〉:一般參數(`market`、`dateStart`、`name`、`code`、`readCot`之`fdData`)必給,無效即拒(K2);`dateEnd`為帶預設之位置參數(未給為取至最新,給了即檢);opt本身給了而非一般物件即拒(V4丙,`rejectOpt`);嚴格鍵給了而無效即拒、不改用預設:`opt.proxy`(會連網之四個函數給了即拒,§11第655行是否連網;`readCot`不連網,不讀此鍵)、`opt.endpoint`(下載來源,第655行)、`opt.dataset`(資料口徑,第656行)、`opt.fdData`(寫入目標,第660行)、`opt.dayStart`/`opt.dayEnd`(資料範圍)、`opt.refetchDays`/`refetchRecent`/`recheckMissing`、`opt.like`(取哪些);執行參數無效改用預設(K3、V5;`opt.debug`時經`opt.funLog`或`console.warn`警告,不含值).每鍵只讀一次之快照(V11);訊息`invalid <名稱>: must ...`(V19)、不帶輸入值(V20);全部檢測先於任何連網、建夾、寫檔(V17);Promise之入口reject,`syncCot`(工廠)與`getRelease`同步拋(V16).
 - 預設(來源所給):`timeRequestGap` 1000、`timeRequest` 60000、`timeGrace` 60日、不送User-Agent、`limit` 5000(100~50000)、`timeSyncInterval` 6小時.
-- 資料根目錄之內容:`saveCot`、`syncCot`之`opt.fdData`由底層檢(`nonBlank`、`winName`:非純空白、不含純空白之段、於Windows不含保留裝置名〔不含副檔名者〕或以點、空白結尾之段),先於連網與建夾;`readCot`之`fdData`在`checkFdData`只帶`nonBlank`,不帶`winName`(刻意不套:只供讀取之路徑,同底層帳本SRC-PATH-1;此類夾不存在即回`[]`).`readCot`自檢而不留給底層,使訊息之名稱為`fdData`.盤點:`src/`內搜`chkPath`,站點僅`opts.mjs`之`checkFdData`.
+- 資料根目錄之內容:`saveCot`、`syncCot`之`opt.fdData`由底層檢(`nonBlank`、`winName`:非純空白、不含純空白之段、於Windows不含保留裝置名〔不含副檔名者〕或以點、空白結尾之段),先於連網與建夾;`readCot`之`fdData`在`checkFdData`只帶`nonBlank`,不帶`winName`(刻意不套:只供讀取之路徑,同底層帳本SRC-PATH-1;此類夾不存在即回`[]`).`readCot`自檢而不留給底層,使訊息之名稱為`fdData`;另以`rootName: 'fdData'`交`runRead`,使`fdData`本身合格而工作目錄含純空白之段者(組成絕對路徑後才由底層拒絕)之訊息亦為`fdData`(底層晚於1.0.27之版本支援;其前之版本略過此鍵,名稱為`ctx.root`).讀取入口全集1個(`readCot`).盤點:`src/`內搜`runRead\(`(站點僅`cot.mjs`之`readCot`,須帶`rootName`);`src/`內搜`chkPath`,站點僅`opts.mjs`之`checkFdData`.
 - `timeGrace`之範圍由底層定(w-dwdata-source ≥ 1.0.2:非負安全整數;負值改用預設);預設由本套件給(`RUN_DEFAULTS`).
-- 測試:`api-entrances` E2~E12;`api-download` A13;`api-save` V2(大於24.8日者照用).
+- 測試:`api-entrances` E2~E13;`api-download` A13;`api-save` V2(大於24.8日者照用).
 
 ### CF-REL 公布日之估算(單一擁有者:`src/release.mjs`)
 
@@ -54,7 +54,7 @@
 ### CF-CLK 美東時鐘(單一擁有者:`src/etClock.mjs`;時區名`America/New_York`只在此)
 
 - 鉤子之`clock`:`dayOf(ms)`為`date2dayTZ(ms, 'America/New_York')`(含日光節約)、`midnightOf(day)`為該日00:00之時刻(`time2msTZ`;日光節約之轉換在凌晨2點,轉換日之00:00取轉換前之時差);公布時刻(15:30)經同檔之`etMsOf`.
-- 取不到值(wsemi回`null`或`''`:Node缺ICU之時區資料、`ms`不是時刻或年份超出0000~9999)一律拋固定訊息(`can not get the offset of America/New_York`、`can not get the date of America/New_York`);不得把`null`交給`new Date`(會成1970年).`dayOf`只收數字(`date2dayTZ`另把數字字串當毫秒).`midnightOf`對非有效日期回`NaN`(先以`isday`擋下,免陣列等經字串化而被接受).
+- 取不到值(wsemi回`null`或`''`:Node缺ICU之時區資料、`ms`不是時刻或年份超出0000~9999)一律拋固定訊息(`can not get the offset of America/New_York`、`can not get the date of America/New_York`);不得把`null`交給`new Date`(會成1970年).`dayOf`只收數字,由`etDayOf`自行判定型別:`date2dayTZ`另收`Date`物件(鉤子之契約為毫秒),該函數未擔保,故保留;數字字串則自wsemi 1.9.135實測已回`''`(1.9.98時當成毫秒).`midnightOf`對非有效日期回`NaN`(先以`isday`擋下,免陣列等經字串化而被接受).
 - 結果不依執行環境之時區.測試:`unit-release` L11、L17~L19(多時區以子行程`env.TZ`並斷言`getTimezoneOffset`已生效).
 
 ### CF-ROW 列之欄位與解析(單一擁有者:`src/datasets.mjs`)
@@ -137,6 +137,7 @@
 
 ## 破壞性變更紀錄
 
+- 晚於1.0.24:`readCot`之資料根目錄由底層拒絕時,訊息之名稱由`ctx.root`改為`fdData`(CF-OPT;底層晚於1.0.27之版本起生效).
 - 晚於1.0.23(外審之修正與改用w-dwdata-source 1.0.26):`listMarkets`筆數達`limit`由重試後停抓改為只送一次、不停抓(`kind[badRequest]`、`code[limit]`);數值溢位由`Infinity`改`null`;`createdAt`、`updatedAt`之日期或時刻不存在者由原樣回傳改`null`;資料根目錄純空白或含純空白之段者拒絕,寫入者於Windows另拒保留裝置名與以點、空白結尾之段;`name`為全形空白等者拒絕;底層帶來者:不合格之檔而來源無資料一律`unrepaired`(原本體可解析者為`notInResponse`)、補回表頭而舊鍵缺席者每輪重取並回報、`syncDone`之回調內`run`立即開新一輪、`stop`後未結束再`run`不再送`syncSkip`、`attempt`與`syncRun`之回調內停止即不送出.使用端之改法見README〈Breaking changes〉.
 - 晚於1.0.4(星期與美東時鐘改用wsemi):六個公開函數之回傳不變(新舊逐日對拍1986~9999年,`getRelease`之回傳與訊息0差異);執行環境缺美東時區資料時,`getRelease`與未給迄日之`downloadCot`由`Intl`之`RangeError`改拋固定訊息.只深層匯入內部模組者:`src/dates.mjs`不再匯出`toMs`、`fromMs`、`weekday`;`src/etClock.mjs`不再匯出`etOffsetAt`,改匯出`etMsOf`;內部函數`releaseDateOf`遇`null`、數字、物件回`''`(原拋`TypeError`)、`isBusinessDay`遇不存在之日為`false`(原依進位後之星期),`isHoliday`遇年份部分非數字之字串為`false`(原拋`RangeError`);年份0~99之假日、最後一份報告與公布日改依正確星期;`etClock.dayOf`只收數字,非時刻或超出0000~9999拋固定訊息(原`RangeError`、非標準寫法之字串或把字串、`null`解讀為時刻)、年份0~99回四位年;`etClock.midnightOf`於1883-11-18(含)以前依地方平時(原拋錯);`withRelease`對不是存在之日者一律拋錯;相依需`wsemi ≥ 1.9.98`.
 - 1.0.4(日期處理改用wsemi):`getRelease`對西曆9999-12-27 ~ 12-31之日期原永不返回,現拋`invalid date: must be 9999-12-24 or earlier`;`src/dates.mjs`不再匯出`addDays`(內部模組);內部函數`releaseDateOf`、`lastReportDateOf`遇無效或超界之輸入回`''`(原照算或拋`RangeError`);相依需`wsemi ≥ 1.9.97`.公開函數於1986-01-01 ~ 9999-12-25之回傳不變(新舊逐日對拍0差異).

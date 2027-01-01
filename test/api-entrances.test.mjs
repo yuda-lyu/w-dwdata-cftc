@@ -5,6 +5,9 @@ import getOptReader from 'wsemi/src/getOptReader.mjs'
 import { createFakeServer } from 'w-dwdata-source/test/tools/fakeServer.mjs'
 import { install, uninstall } from 'w-dwdata-source/test/tools/netGuard.mjs'
 import { resetGates } from 'w-dwdata-source/test/tools/resetGates.mjs'
+import { runRead } from 'w-dwdata-source/src/WDwdataSource.mjs'
+import { makeCotAdapter, DATASET } from '../src/cotAdapter.mjs'
+import { DATASETS } from '../src/datasets.mjs'
 import { readSaveSettings } from '../src/opts.mjs'
 import { socrata } from './tools/socrata.mjs'
 import WDwdataCftc from '../src/WDwdataCftc.mjs'
@@ -137,6 +140,26 @@ describe('api-entrances', function() {
             }
         }
         assert.strictEqual(st.log.length, 0)
+    })
+
+    it('E13 readCot: fdData合格而由工作目錄組成之資料根目錄不合格者(工作目錄含純空白之段), 底層拒絕之訊息以本函數之參數名回報(底層支援ctx.rootName者)', async function() {
+        //只以替身改變process.cwd之回傳, 不切換工作目錄亦不建此類資料夾; 期望值取自直接以同一名稱呼叫所裝底層之結果: 不支援rootName之版本為ctx.root, 支援者為fdData
+        let bad = path.join(ROOT, ' ', 'y')
+        let want = null
+        await assert.rejects(runRead(makeCotAdapter(DATASETS.tff, { kind: 'code', code: '133741' }, 5000), { root: path.join(bad, 'd', 't'), rootName: 'fdData', from: null, to: null, dataset: DATASET, codes: null }), (err) => {
+            want = err.message
+            return /^invalid (fdData|ctx\.root): must not contain a blank path segment$/.test(want)
+        })
+        let cwd = process.cwd
+        let p
+        process.cwd = () => bad
+        try {
+            p = w.readCot('./d', 't', '133741')
+        }
+        finally {
+            process.cwd = cwd
+        }
+        await assert.rejects(p, { message: want })
     })
 
     it('E12 opt.proxy只對會連網之函數有意義: 存檔、同步、下載與市場一覽給了即拒(E5); readCot不讀此選項, 給了不影響結果', async function() {

@@ -19,3 +19,5 @@
 | 2026-12-04 | 全域技能 | role-coder-for-validate(Step 6〈改為嚴格〉或換函數庫之漏做掃描) | 換成失敗回`null`／`''`之函數庫函數時,逐一盤點失敗值之下游:`new Date(null)`得1970年、`Number('')`得0、`null >= 1`為false而落進預設分支,皆不拋錯.建議列為掃描項 | 本套件本輪:公布時刻若不驗`null`得1970年;假日集合含`''`使順延迴圈懸置;不是存在之日被當週末 |
 | 2026-12-30 | 自有套件 | w-dwdata-source | #14 `runRead`對資料根目錄之檢查以內部名稱回報(`invalid ctx.root: …`);以位置參數收資料夾之讀取入口若不自檢,使用端看到之名稱對不上任何參數.建議`runRead`之說明寫明「入口須先以自己之參數名檢測」,或讓`ctx`可給顯示用之名稱 | 底層1.0.26 `src/units.mjs`之`chkRoot`;本套件`api-entrances` E10 |
 | 2026-12-30 | 全域技能 | role-coder-for-validate(Step 3第5點〈改相依後驗下游〉) | #15 升相依時只比對passing與pending兩數,看不出「文件描述之相依行為已過時」:本套件之帳本與README寫今年整年消失計入`nPending`,底層早已改為記異常,而測試沒有該格故全綠.建議加一句:本套件文件內描述相依行為之各句,於升相依後逐句以實跑核對 | 本套件帳本CF-UNIT、README〈Behaviour〉之更正;`api-save` V20 |
+| 2027-01-01 | 處置 | wsemi | 承2026-12-04「`date2dayTZ`、`date2strTZ`、`datems2strTZ`收數字字串並視為epoch毫秒」列:`date2dayTZ`於1.9.135對數字字串已回`''`(其餘二者未測);本套件之註解、帳本、經驗已更正,型別判定因該函數仍收`Date`而保留 | 已安裝之wsemi 1.9.135以28個輸入實測;`unit-release` L17 |
+| 2027-01-01 | 處置 | w-dwdata-source | 承2026-12-30 #14:底層已讓`ctx`可給顯示用之名稱`rootName`並於說明寫明入口須先自檢或給此名稱(晚於1.0.27之版本);本套件`readCot`已給`rootName: 'fdData'`,並維持入口之自檢 | 本套件`src/cot.mjs`;`api-entrances` E13 |

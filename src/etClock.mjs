@@ -34,7 +34,7 @@ let etMsOf = (t) => {
  * @returns {String} 回傳'YYYY-MM-DD'；無法取得時拋錯(ms不是數字或不是時刻、年份超出0000~9999，或Node缺ICU之時區資料)
  */
 let etDayOf = (ms) => {
-    //只收數字: date2dayTZ另收數字字串(視為毫秒)與Date, 字串如'2026'會靜默得到1969年之日期
+    //只收數字(毫秒): date2dayTZ另收Date物件, 不在本鉤子之契約內; 字串(含數字字串)則該函數亦回''
     let day = typeof ms === 'number' ? date2dayTZ(ms, ET_ZONE) : ''
     if (day === '') {
         throw new Error(`can not get the date of ${ET_ZONE}`)

@@ -4,7 +4,7 @@
 
 ## 版本與發布
 
-- 已發布 1.0.23;晚於 1.0.23 之改動見下〈最近一輪〉與帳本〈破壞性變更紀錄〉,`package.json` 之 version 未改(發布由使用者之流程).依賴 `w-dwdata-source ^1.0.26`、`wsemi ^1.9.132`.
+- `package.json` 之 version 1.0.24(發布由使用者之流程);其後之改動見下〈最近一輪〉與帳本〈破壞性變更紀錄〉.依賴 `w-dwdata-source ^1.0.28`、`wsemi ^1.9.135`.
 - 建置:`toolg/gDistRollup.mjs` 產 `dist/w-dwdata-cftc.umd.js`(UMD;外部模組 path、fs、zlib、crypto;w-dwdata-source 與 wsemi 併入包內);改了 `src`、升底層或 wsemi 後由發布流程重建.`npm pack` 之包於乾淨目錄安裝後,UMD 與 `src/WDwdataCftc.mjs` 之匯出與 `getRelease` 相同、以兩者對本機假伺服器之存讀一致,`test/tools/` 可深層取用(2026-12-04).
 
 ## 各功能
@@ -22,9 +22,14 @@
 | 市場一覽(筆數達`limit`者只送一次、不停抓) | 完成 | CF-MKTS | `api-markets` |
 | 同步 | 完成 | CF-SYNC | `api-save` V14、V23 |
 
-- 測試:`npm test` 102 案(7 檔).eslint(`npx eslint --ext .mjs src test`) 0.連網核對:上次 `liveNetwork.mjs save --no-retry` 1/1(2026-12-03,首版之碼),其後未跑.
+- 測試:`npm test` 103 案(7 檔;2027-01-01,Node 26.15.1).eslint(`npx eslint --ext .mjs src test`) 0.連網核對:上次 `liveNetwork.mjs save --no-retry` 1/1(2026-12-03,首版之碼),其後未跑.
 
-## 最近一輪:cf1794(2026-12-30)
+## 最近一輪:ds1788(2027-01-01)
+
+- `readCot` 以 `rootName: 'fdData'` 交底層 `runRead`(CF-OPT、E13);訊息之名稱為 `fdData` 須底層 1.0.28 以上(現行下限).
+- `etDayOf` 之型別判定保留而更正其理由(CF-CLK):`date2dayTZ` 現只多收 `Date`,不收數字字串.
+
+## 前一輪:cf1794(2026-12-30)
 
 外審 10 條之處置:改碼 3 條(`listMarkets` 達 `limit`、數值溢位、時刻之存在性),改文字 4 條(今年整年消失、`readCot` 之 `proxy`、控制字元之定義),另 3 條(同一資料夾之並行、`syncDone` 內 `run()`、只剩本體之年)底層 1.0.26 已修,補公開入口之測試.資料根目錄之純空白與 Windows 不可用名稱改為先行拒絕.底層 1.0.24 以後之影響逐項核對並反映於 README.過程見 `exp/experience.md`〈2026-12-30〉.
 

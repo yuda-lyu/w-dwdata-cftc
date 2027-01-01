@@ -103,7 +103,8 @@ let readCot = async (fdData, name, code, opt) => {
     let c = checkCode(code)
     let st = readReadSettings(opt)
     let adapter = makeCotAdapter(DATASETS[st.dataset], { kind: 'code', code: c }, 5000)
-    let r = await runRead(adapter, { root: path.resolve(fdData, name), from: st.dayStart, to: st.dayEnd, dataset: DATASET, codes: null })
+    //rootName: 底層對資料根目錄之檢測訊息以本函數之參數名回報(fdData本身合格而工作目錄含純空白之段者, 由底層拒絕); 不支援此鍵之底層版本略過它, 名稱為ctx.root
+    let r = await runRead(adapter, { root: path.resolve(fdData, name), rootName: 'fdData', from: st.dayStart, to: st.dayEnd, dataset: DATASET, codes: null })
     return r.rows
 }
 
